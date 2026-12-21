@@ -82,7 +82,10 @@ function armOf(v, known) {
 // Alle maten in cm. views: {front, back, side, diag}, elk null als er geen foto is.
 export function measures(views, known) {
   const F = views.front, B = views.back, S = views.side, D = views.diag;
-  const f = F ? armOf(F, known) : null, k = B ? armOf(B, known) : null, use = k || f;
+  const f = F ? armOf(F, known) : null, k = B ? armOf(B, known) : null;
+  // dezelfde arm op voor- en rugfoto: gemiddelde, zodat elke aanpassing meetelt
+  const avg = key => f && k ? (f[key] + k[key]) / 2 : f ? f[key] : k ? k[key] : NaN;
+  const use = f || k ? { shoulder: avg('shoulder'), arm: avg('arm'), upper: avg('upper'), fore: avg('fore') } : null;
   const cwF = F ? dist(F.P.cl, F.P.cr) * f.s : NaN;
   const cwB = B ? dist(B.P.ul, B.P.ur) * k.s : NaN;
   const cw = F && B ? (cwF + cwB) / 2 : F ? cwF : cwB;
@@ -96,10 +99,10 @@ export function measures(views, known) {
     const a = cw / 2, b = cd / 2, h = ((a - b) / (a + b)) ** 2;
     chest = Math.PI * (a + b) * (1 + 3 * h / (10 + Math.sqrt(4 - 3 * h))); methode = S ? 'ellips' : 'geschat';
   }
-  const sleeve = B ? dist(B.P.nk, k.sh) * k.s + k.arm : NaN;
+  const sleeve = B ? dist(B.P.nk, k.sh) * k.s + use.arm : NaN;
   return {
     f, k, use,
-    schouderbreedte: use ? use.shoulder : NaN, schouderVoor: f ? f.shoulder : NaN,
+    schouderbreedte: use ? use.shoulder : NaN,
     armlengte: use ? use.arm : NaN, bovenarm: use ? use.upper : NaN, onderarm: use ? use.fore : NaN,
     mouwNek: sleeve, mouwNaad: use ? use.arm + 2 : NaN,
     borstbreedte: cw, borstVoor: cwF, borstRug: cwB, borstdiepte: cd, borst45: w45, borstGeschat: !S,
@@ -112,16 +115,23 @@ const METHODE = {
   ellips: 'uit breedte en diepte, ovale doorsnede aangenomen',
   geschat: 'voorlopig: borstdiepte geschat, zijfoto ontbreekt'
 };
+// Toelichting: waar de waarde vandaan komt; bij twee foto's beide waarden, en een waarschuwing als ze te ver uiteen liggen.
+function both(m, key, what, limit = 2) {
+  if (m.f && m.k) {
+    const a = m.f[key], b = m.k[key], t = `${what}, gemiddelde van voor (${fmt(a)}) en rug (${fmt(b)})`;
+    return Math.abs(a - b) > limit ? `Let op: voor (${fmt(a)}) en rug (${fmt(b)}) wijken ${fmt(Math.abs(a - b))} cm af. Controleer de punten.` : t;
+  }
+  return `${what}, ${m.k ? 'rugfoto' : 'voorfoto'}`;
+}
 export function resultRows(m) {
-  const src = m.k ? 'rugfoto' : 'voorfoto';
   const rows = [
     ['Borstomvang', m.borstomvang, METHODE[m.methode], true],
-    ['Schouderbreedte', m.schouderbreedte, 'botpunt tot botpunt, ' + src + (m.k && m.f ? ' (voorfoto ' + fmt(m.schouderVoor) + ')' : '')],
-    ['Armlengte', m.armlengte, 'schouderpunt tot pols, ' + src],
+    ['Schouderbreedte', m.schouderbreedte, both(m, 'shoulder', 'botpunt tot botpunt')],
+    ['Armlengte', m.armlengte, both(m, 'arm', 'schouderpunt tot pols')],
     ['Mouwlengte vanaf nek', m.mouwNek, 'nekwervel over schouder tot pols'],
     ['Mouwlengte vanaf naad', m.mouwNaad, 'schoudernaad tot manchet'],
-    ['Bovenarm', m.bovenarm, 'schouder tot elleboog'],
-    ['Onderarm', m.onderarm, 'elleboog tot pols'],
+    ['Bovenarm', m.bovenarm, both(m, 'upper', 'schouder tot elleboog', 1.5)],
+    ['Onderarm', m.onderarm, both(m, 'fore', 'elleboog tot pols', 1.5)],
     ['Borstbreedte', m.borstbreedte, isFinite(m.borstVoor) && isFinite(m.borstRug) ? 'gemiddelde van voor (' + fmt(m.borstVoor) + ') en rug (' + fmt(m.borstRug) + ')' : 'op het volste deel van de borst'],
     ['Borstdiepte', m.borstdiepte, m.borstGeschat ? 'geschat (72% van de breedte)' : 'zijfoto, borst tot rug']
   ];
@@ -136,7 +146,7 @@ export function renderResults(el, m) {
     if (key) div.className = 'key';
     const a = document.createElement('span'); a.textContent = t;
     const b = document.createElement('b'); b.textContent = isFinite(v) ? fmt(v) + ' cm' : '–';
-    const c = document.createElement('span'); c.textContent = d;
+    const c = document.createElement('span'); c.textContent = d; if (/^Let op/.test(d)) c.className = 'warn-txt';
     div.append(a, b, c); el.append(div);
   }
 }
@@ -475,7 +485,7 @@ function drawSheet(views, photos, m, known, meta) {
   for (const [t, v, d, key] of rows) {
     x.fillStyle = key ? '#9c7c00' : '#18181b'; x.font = (key ? '800 ' : '700 ') + '28px Archivo, Arial, sans-serif';
     x.fillText(t, pad, y); x.fillText(isFinite(v) ? fmt(v) + ' cm' : '–', pad + 360, y);
-    x.fillStyle = '#5b5b63'; x.font = '20px Inter, Arial, sans-serif'; x.fillText(d, pad + 560, y);
+    x.fillStyle = /^Let op/.test(d) ? '#b3262e' : '#5b5b63'; x.font = '20px Inter, Arial, sans-serif'; x.fillText(d, pad + 560, y);
     y += 46;
   }
   x.font = '20px Inter, Arial, sans-serif';

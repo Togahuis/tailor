@@ -10,7 +10,7 @@ Web-app waarmee klanten met hun telefoon hun maten laten bepalen: schouderbreedt
 ## Hoe de maten berekend worden
 
 - Schaal per foto: lichaamslengte (kruin tot voetzool, uit het silhouet), het merkteken, of een A4-blad dat de klant zelf aanwijst.
-- Schouderbreedte en armlengte: uit de rugfoto als die er is, anders de voorfoto. Arm: de arm die het merkteken niet vasthoudt.
+- Schouderbreedte, armlengte, bovenarm en onderarm: gemiddelde van voor- en rugfoto (dezelfde arm, namelijk de arm die het merkteken niet vasthoudt). Liggen de twee meer dan 2 cm uit elkaar (1,5 cm voor boven- en onderarm), dan verschijnt een waarschuwing.
 - Borstomvang: met de schuine foto via de formule van Cauchy (omtrek = π/4 × (breedte voor + 2 × breedte schuin + diepte zij)), zonder aanname over de vorm. Zonder schuine foto: ovale doorsnede uit breedte en diepte. Zonder zijfoto: diepte geschat (voorlopig).
 - De borstlijn ligt op alle foto's op dezelfde hoogte als op de voorfoto. Op de zij- en schuine foto wordt die gemeten vanaf de heupen (in cm), omdat de schouders meebewegen als de armen omhoog gaan. Bij de schuine foto houdt de klant de armen horizontaal, zodat ze borst en rug niet bedekken.
 
