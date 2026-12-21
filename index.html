@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Maat nemen</title>
-<meta name="description" content="Neem je maten met je telefoon: drie foto's, en de app bepaalt schouderbreedte, armlengte, mouwlengte en borstomvang.">
+<meta name="description" content="Neem je maten met je telefoon: een paar foto's, en de app bepaalt schouderbreedte, armlengte, mouwlengte en borstomvang.">
 <meta name="theme-color" content="#f5c400">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
@@ -16,7 +16,7 @@
 <body>
 <header class="top">
  <h1>Maat nemen</h1>
- <p id="sub">Drie foto's, en je maten zijn bekend.</p>
+ <p id="sub">Een paar foto's, en je maten zijn bekend.</p>
  <div class="steps" id="steps"></div>
 </header>
 <main>
@@ -27,10 +27,10 @@
   <div class="card">
    <h2>Zo werkt het</h2>
    <ul class="tips">
-    <li>Je maakt drie foto's: <b>voorkant</b>, <b>rugzijde</b> en <b>zijkant</b>. De app helpt je met de houding en houdt de camera recht.</li>
-    <li>Zet je telefoon op <b>navelhoogte</b> tegen iets stevigs, of laat iemand de foto's maken, op <b>2 à 3 meter</b> afstand.</li>
-    <li>Draag een <b>strak shirt</b> (of geen shirt) en zorg dat je <b>helemaal in beeld</b> staat.</li>
-    <li>Heb je een <b>A4-blad</b>? Plak het tussen je schouderbladen. Dat maakt de rugmeting nog nauwkeuriger. Het hoeft niet.</li>
+    <li>Je maakt foto's van je <b>voorkant</b>, <b>rugzijde</b> en <b>zijkant</b>, en als je wilt een vierde <b>schuin van voren</b>. De app helpt je met de houding en zegt hardop wat je moet doen.</li>
+    <li>Zet je telefoon op <b>navelhoogte</b> tegen iets stevigs, op <b>2 à 3 meter</b> afstand. De app laat je eerst de telefoon recht zetten.</li>
+    <li>Draag een <b>strak shirt</b> en sta op <b>blote voeten of sokken</b>, helemaal in beeld.</li>
+    <li>Nog nauwkeuriger: print het <a href="merkteken.pdf" target="_blank" rel="noopener"><b>merkteken</b></a>, plak het op karton en houd het vast zoals de app aangeeft. Het hoeft niet.</li>
     <li>Je <b>gezicht wordt onherkenbaar gemaakt</b> en locatiegegevens worden verwijderd voordat er iets wordt verstuurd. Alles wordt op je eigen telefoon berekend.</li>
    </ul>
   </div>
@@ -38,6 +38,7 @@
    <div class="field"><label for="naam">Naam of ordernummer</label><input type="text" id="naam" autocomplete="name" required></div>
    <div class="field"><label for="lengte">Je lichaamslengte in cm (zonder schoenen)</label><input type="number" id="lengte" min="100" max="230" step="0.5" inputmode="decimal" required></div>
    <p class="small">Meet je lengte tegen de muur met een boek op je hoofd. Hoe nauwkeuriger, hoe beter de maten.</p>
+   <label class="check"><input type="checkbox" id="merk"><span>Ik heb het merkteken geprint en de controlelijn is precies 10 cm.</span></label>
    <label class="check"><input type="checkbox" id="leeftijd" required><span id="leeftijdtxt"></span></label>
    <label class="check"><input type="checkbox" id="akkoord" required><span id="akkoordtxt"></span></label>
    <button class="btn big tape" type="submit">Begin</button>
@@ -53,6 +54,7 @@
     <video id="video" playsinline muted autoplay></video>
     <canvas id="skel"></canvas>
     <div class="level" id="level"><i></i><b id="leveltxt"></b></div>
+    <div class="biglevel" id="biglevel" hidden><div class="bl"><i></i></div><b id="bigleveltxt">Zet de telefoon recht</b></div>
     <div class="count" id="count" hidden></div>
     <div class="msg" id="msg">Camera starten…</div>
    </div>
@@ -60,8 +62,11 @@
   <div class="card" style="display:flex;flex-direction:column;gap:14px">
    <h2 id="camtitle"></h2>
    <ul class="tips" id="camtips"></ul>
-   <button class="btn big tape" id="timer" type="button">Zelfontspanner</button>
-   <p class="small">De zelfontspanner wacht tot je goed staat en de camera recht staat, telt dan af en maakt de foto.</p>
+   <div id="setupbox">
+    <p class="status" id="setuptxt">Zet de telefoon stevig neer, op navelhoogte. Wacht tot de waterpas groen is.</p>
+    <button class="btn big tape" id="timer" type="button" disabled>Start zelfontspanner</button>
+    <p class="small">Loop daarna naar je plek. De app zegt hardop wat je moet doen, telt af en maakt de foto. Rood scherm of korte piepjes: nog niet goed. Groen: goed.</p>
+   </div>
    <div class="row">
     <button class="btn alt" id="shoot" type="button">Nu foto maken</button>
     <button class="btn alt" id="flip" type="button">Andere camera</button>
@@ -85,10 +90,11 @@
    <p class="status" id="editstatus"></p>
    <div>
     <p class="small" style="margin-bottom:6px">Schaal op deze foto</p>
-    <div class="seg" id="mseg"><button type="button" data-m="height">Lichaamslengte</button><button type="button" data-m="obj">A4-blad</button></div>
+    <div class="seg" id="mseg"><button type="button" data-m="height">Lengte</button><button type="button" data-m="marker">Merkteken</button><button type="button" data-m="obj">A4</button></div>
     <div class="field" id="objbox" style="margin-top:8px"><label for="objp">Welke kant van het blad meet je?</label>
      <select id="objp"><option value="29.7">Lange kant (29,7 cm)</option><option value="21">Korte kant (21 cm)</option></select></div>
     <p class="small" id="mhelp" style="margin-top:6px"></p>
+    <p class="small" id="scalenote" style="margin-top:6px"></p>
    </div>
    <div id="facebox">
     <label class="check"><input type="checkbox" id="faceon" checked><span>Gezicht onherkenbaar maken</span></label>
@@ -118,7 +124,7 @@
 </section>
 
 </main>
-<footer><span id="foot"></span> · <a href="privacy.html">Privacyverklaring</a></footer>
+<footer><span id="foot"></span> · <a href="privacy.html">Privacyverklaring</a> · <a href="merkteken.pdf" target="_blank" rel="noopener">Merkteken (PDF)</a></footer>
 <script type="module" src="js/klant.js"></script>
 </body>
 </html>

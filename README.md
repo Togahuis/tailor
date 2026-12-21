@@ -2,9 +2,17 @@
 
 Web-app waarmee klanten met hun telefoon hun maten laten bepalen: schouderbreedte, armlengte, mouwlengte en borstomvang.
 
-- **Klant:** `index.html`. Drie foto's (voorkant, rugzijde, zijkant) met live houdingshulp, waterpas en zelfontspanner. De app plaatst meetpunten automatisch, maakt het gezicht onherkenbaar, verwijdert locatiegegevens en laat de klant een maatblad (`.jpg`) en een gegevensbestand (`.txt`) versturen via WhatsApp of e-mail.
+- **Klant:** `index.html`. Foto's van voorkant, rugzijde, zijkant en (optioneel) schuin van voren, met live houdingshulp, waterpas, zelfontspanner en gesproken aanwijzingen. Eerst zet de klant de telefoon recht (grote waterpas); daarna bewaakt de app de stand en geeft signalen op afstand: rood/groen scherm, piepjes en (Android) knipperende zaklamp. De app plaatst meetpunten automatisch, maakt het gezicht onherkenbaar, verwijdert locatiegegevens en laat de klant een maatblad (`.jpg`) en een gegevensbestand (`.txt`) versturen via WhatsApp of e-mail.
 - **Controle (voor ons):** `controle.html`. Open het `.txt`-bestand van een klant, verschuif punten waar nodig en sla de gecorrigeerde maten op.
 - **Privacyverklaring:** `privacy.html` (concept, laten nakijken).
+- **Merkteken:** `merkteken.pdf` (bron: `tools/merkteken.py`). 2 x 2 vakken van 8 cm. De app vindt het automatisch (`js/marker.js`), meet tot op een fractie van een pixel en vergelijkt de schaal met die uit de lichaamslengte; een verschil boven 2% komt als waarschuwing op het maatblad.
+
+## Hoe de maten berekend worden
+
+- Schaal per foto: lichaamslengte (kruin tot voetzool, uit het silhouet), het merkteken, of een A4-blad dat de klant zelf aanwijst.
+- Schouderbreedte en armlengte: uit de rugfoto als die er is, anders de voorfoto. Arm: de arm die het merkteken niet vasthoudt.
+- Borstomvang: met de schuine foto via de formule van Cauchy (omtrek = π/4 × (breedte voor + 2 × breedte schuin + diepte zij)), zonder aanname over de vorm. Zonder schuine foto: ovale doorsnede uit breedte en diepte. Zonder zijfoto: diepte geschat (voorlopig).
+- De borstlijn ligt op alle foto's op dezelfde hoogte tussen schouders en heupen als op de voorfoto.
 
 Alles draait op het toestel zelf. Er is geen server en er worden geen foto's geüpload. Houdingsherkenning: MediaPipe Pose (Apache 2.0), meegeleverd in `mp/`.
 

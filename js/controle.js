@@ -1,5 +1,5 @@
 import { CONFIG } from './config.js';
-import { VIEWS, ORDER, makeEditor, measures, renderResults, setMethod, readPackage, buildPackage } from './core.js';
+import { VIEWS, ORDER, makeEditor, measures, renderResults, readPackage, buildPackage, scaleNote } from './core.js';
 
 const $ = id => document.getElementById(id);
 $('foot').textContent = CONFIG.bedrijf; $('term').textContent = CONFIG.bewaartermijn;
@@ -27,10 +27,17 @@ function pick(k) {
   document.querySelectorAll('#vseg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === k));
   sync(); update();
 }
-function sync() { document.querySelectorAll('#mseg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.m === S.views[cur].method)); }
-function update() { if (!S) return; editor.setKnown(S.known); const m = measures(S.views, S.known); editor.render(m); renderResults($('res'), m); }
+function sync() {
+  const v = S.views[cur];
+  document.querySelectorAll('#mseg button').forEach(b => { b.setAttribute('aria-pressed', b.dataset.m === v.method); b.disabled = b.dataset.m === 'marker' && !v.marker; });
+}
+function update() {
+  if (!S) return; editor.setKnown(S.known);
+  editor.render(); renderResults($('res'), measures(S.views, S.known));
+  const n = scaleNote(S.views[cur], S.known); $('scalenote').textContent = n; $('scalenote').style.color = /Let op/.test(n) ? 'var(--red)' : '';
+}
 $('vseg').addEventListener('click', e => { const b = e.target.closest('button'); if (b && !b.disabled) pick(b.dataset.v); });
-$('mseg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; setMethod(S.views[cur], b.dataset.m); sync(); update(); });
+$('mseg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || b.disabled) return; S.views[cur].method = b.dataset.m; sync(); update(); });
 $('lengte').addEventListener('input', () => { S.known.height = +$('lengte').value; update(); });
 $('obj').addEventListener('change', () => { S.known.obj = +$('obj').value; update(); });
 $('other').addEventListener('click', () => { $('s-check').hidden = true; $('s-open').hidden = false; });

@@ -1,5 +1,5 @@
 import { CONFIG } from './config.js';
-import { VIEWS, ORDER, newView, toBase, autoPlace, setMethod, makeEditor, measures, renderResults, buildPackage, landmarker } from './core.js';
+import { VIEWS, ORDER, newView, toBase, autoPlace, makeEditor, measures, renderResults, buildPackage, landmarker, scaleNote, chestFrac } from './core.js';
 
 const $ = id => document.getElementById(id);
 const screens = ['s-start', 's-cam', 's-edit', 's-send'];
@@ -7,61 +7,96 @@ const show = id => { for (const s of screens) $(s).hidden = s !== id; window.scr
 
 // ---------- teksten uit de configuratie ----------
 $('leeftijdtxt').textContent = `Ik ben ${CONFIG.minimumLeeftijd} jaar of ouder, of een ouder of verzorger doet dit samen met mij.`;
-$('akkoordtxt').innerHTML = '';
 $('akkoordtxt').append(`Ik geef ${CONFIG.bedrijf} toestemming om mijn foto's (met onherkenbaar gezicht) en maten te gebruiken om mijn maat te bepalen. Ze worden uiterlijk na ${CONFIG.bewaartermijn} verwijderd. `);
 const pl = document.createElement('a'); pl.href = 'privacy.html'; pl.textContent = 'Lees de privacyverklaring'; $('akkoordtxt').append(pl, '.');
 $('foot').textContent = CONFIG.bedrijf;
 
 // ---------- toestand ----------
-const S = { naam: '', views: { front: null, back: null, side: null }, idx: 0, known: { height: 180, obj: 29.7 } };
-try { const o = JSON.parse(localStorage.getItem('tailor-start') || '{}'); if (o.naam) $('naam').value = o.naam; if (o.lengte) $('lengte').value = o.lengte; } catch {}
+const S = { naam: '', merk: false, views: { front: null, back: null, side: null, diag: null }, idx: 0, known: { height: 180, obj: 29.7 }, chestFrac: null, refRatio: null };
+try { const o = JSON.parse(localStorage.getItem('tailor-start') || '{}'); if (o.naam) $('naam').value = o.naam; if (o.lengte) $('lengte').value = o.lengte; if (o.merk) $('merk').checked = true; } catch {}
 const cur = () => ORDER[S.idx];
 
 function steps() {
   $('steps').innerHTML = '';
+  const sending = !$('s-send').hidden;
   ORDER.forEach((k, i) => {
     const s = document.createElement('span'); s.textContent = (i + 1) + ' ' + VIEWS[k].naam;
-    s.className = i === S.idx && $('s-send').hidden ? 'on' : i < S.idx ? 'done' : '';
+    s.className = !sending && i === S.idx && $('s-start').hidden ? 'on' : i < S.idx || sending ? 'done' : '';
     $('steps').append(s);
   });
-  const s = document.createElement('span'); s.textContent = '4 Versturen'; if (!$('s-send').hidden) s.className = 'on'; $('steps').append(s);
+  const s = document.createElement('span'); s.textContent = (ORDER.length + 1) + ' Versturen'; if (sending) s.className = 'on'; $('steps').append(s);
+}
+
+// ---------- geluid ----------
+let actx = null, sound = true;
+function audio() { try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume(); } catch {} }
+function beep(freq = 880, dur = .12, vol = .25) {
+  if (!sound || !actx) return;
+  const o = actx.createOscillator(), g = actx.createGain();
+  o.frequency.value = freq; g.gain.value = vol; o.connect(g); g.connect(actx.destination);
+  const t = actx.currentTime; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + dur);
+  o.start(t); o.stop(t + dur + .02);
+}
+function say(t, force) {
+  if (!sound || !('speechSynthesis' in window)) return;
+  const now = Date.now(); if (!force && say.last === t && now - say.at < 6000) return;
+  say.last = t; say.at = now;
+  speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = 'nl-NL'; u.rate = 1.05; speechSynthesis.speak(u);
 }
 
 // ---------- start ----------
 $('startform').addEventListener('submit', async e => {
   e.preventDefault();
-  S.naam = $('naam').value.trim(); S.known.height = +$('lengte').value;
-  try { localStorage.setItem('tailor-start', JSON.stringify({ naam: S.naam, lengte: S.known.height })); } catch {}
+  S.naam = $('naam').value.trim(); S.known.height = +$('lengte').value; S.merk = $('merk').checked;
+  try { localStorage.setItem('tailor-start', JSON.stringify({ naam: S.naam, lengte: S.known.height, merk: S.merk })); } catch {}
+  audio();
   // iPhone: toestemming voor de bewegingssensor (waterpas) moet bij een tik gevraagd worden
   try { if (typeof DeviceMotionEvent !== 'undefined' && DeviceMotionEvent.requestPermission) await DeviceMotionEvent.requestPermission(); } catch {}
   S.idx = 0; openCam();
 });
 
 // ---------- camera ----------
-const TIPS = {
-  front: ['Recht voor de camera, voeten op heupbreedte.', 'Armen gestrekt schuin omlaag, los van je lichaam.', 'Kijk recht vooruit, schouders ontspannen.'],
-  back: ['Rug naar de camera, voeten op heupbreedte.', 'Armen gestrekt schuin omlaag, los van je lichaam.', 'Haar uit je nek. A4-blad tussen de schouderbladen als je dat hebt.'],
-  side: ['Een kwartslag draaien: je zij naar de camera.', 'Armen ontspannen langs je lichaam.', 'Normaal uitademen, niet je buik intrekken.']
-};
-let stream = null, facing = 'environment', live = null, loop = 0, armed = false, counting = false, okSince = 0, sound = true, wake = null;
-const tilt = { pitch: null, roll: null };
-
-function say(t) {
-  if (!sound || !('speechSynthesis' in window)) return;
-  const now = Date.now(); if (say.last === t && now - say.at < 5000) return;
-  say.last = t; say.at = now;
-  speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = 'nl-NL'; speechSynthesis.speak(u);
+function tips(k) {
+  const m = S.merk;
+  return {
+    front: ['Recht voor de camera, voeten op heupbreedte.', 'Armen gestrekt schuin omlaag, los van je lichaam.',
+      m ? 'Merkteken: pak het met één hand aan de greepstrook bovenaan en laat het naast je dij hangen, bedrukte kant naar de camera. De andere arm wordt gemeten.' : 'Kijk recht vooruit, schouders ontspannen.'],
+    back: ['Rug naar de camera, voeten op heupbreedte, haar uit je nek.', 'Armen gestrekt schuin omlaag, los van je lichaam.',
+      m ? 'Merkteken: met één hand naast je dij laten hangen, bedrukte kant naar de camera.' : 'Schouders ontspannen.'],
+    side: ['Draai een kwartslag: je zij naar de camera.', 'Bovenarmen langs je lichaam, ellebogen tegen je zij.',
+      m ? 'Merkteken: houd het met beide handen op heuphoogte vóór je, precies in het midden, op de kant zodat de bedrukte kant naar de camera wijst.' : 'Armen ontspannen naar beneden.',
+      'Adem normaal uit, niet je buik intrekken.'],
+    diag: ['Draai vanaf de voorkant een halve kwartslag (ongeveer 45°).', 'Armen schuin omlaag, los van je lichaam.', 'Geen merkteken nodig. Deze foto maakt de borstomvang nauwkeuriger; je mag hem overslaan.']
+  }[k];
 }
+const SPOKEN = {
+  front: 'Ga recht voor de camera staan, armen schuin omlaag.',
+  back: 'Ga met je rug naar de camera staan, armen schuin omlaag.',
+  side: 'Draai een kwartslag, ellebogen tegen je zij.',
+  diag: 'Draai een halve kwartslag vanaf de voorkant, armen schuin omlaag.'
+};
+
+let stream = null, facing = 'environment', live = null, loop = 0, wake = null, torch = null, torchOn = false;
+let phase = 'setup', counting = false, okSince = 0, levelSince = 0, lastBeep = 0, hasSensor = null;
+const tilt = { pitch: null, roll: null, at: 0 };
 
 async function openCam() {
   const k = cur();
   show('s-cam'); steps();
-  $('camtitle').textContent = `Foto ${S.idx + 1} van 3: ${VIEWS[k].naam}`;
-  $('camtips').innerHTML = TIPS[k].map(t => `<li>${t}</li>`).join('');
+  $('camtitle').textContent = `Foto ${S.idx + 1} van ${ORDER.length}: ${VIEWS[k].naam}` + (VIEWS[k].optioneel ? ' (optioneel)' : '');
+  $('camtips').innerHTML = ''; for (const t of tips(k)) { const li = document.createElement('li'); li.textContent = t; $('camtips').append(li); }
   $('skip').hidden = k === 'front';
-  armed = false; $('timer').textContent = 'Zelfontspanner';
+  toSetup();
   await startStream();
   loadLive();
+}
+function toSetup(reason) {
+  phase = 'setup'; levelSince = 0; okSince = 0;
+  $('timer').textContent = 'Start zelfontspanner';
+  $('timer').disabled = hasSensor !== false;
+  $('setuptxt').textContent = reason || 'Zet de telefoon stevig neer, op navelhoogte. Wacht tot de waterpas groen is.';
+  $('biglevel').hidden = hasSensor === false;
+  signal(null); setTorch(false);
 }
 async function startStream() {
   stopStream();
@@ -69,20 +104,32 @@ async function startStream() {
     stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: 1920 }, height: { ideal: 1920 } }, audio: false });
     const v = $('video'); v.srcObject = stream; await v.play();
     v.classList.toggle('mirror', facing === 'user'); $('skel').classList.toggle('mirror', facing === 'user');
+    document.body.classList.toggle('selfie', facing === 'user');
     const set = () => { if (v.videoWidth) { $('cam').style.aspectRatio = v.videoWidth + '/' + v.videoHeight; $('cam').style.maxWidth = `calc(72vh * ${v.videoWidth / v.videoHeight})`; $('skel').width = v.videoWidth; $('skel').height = v.videoHeight; } };
     v.onloadedmetadata = set; set();
+    const tr = stream.getVideoTracks()[0];
+    torch = tr.getCapabilities && tr.getCapabilities().torch ? tr : null;
     try { wake = await navigator.wakeLock?.request('screen'); } catch {}
     msg('Ga in positie staan.');
   } catch (err) {
     msg('Geen toegang tot de camera. Sta de camera toe in je browser, of kies een bestaande foto.');
   }
+  // geen waterpas-gegevens binnen 2 seconden: dan zonder waterpas verder
+  setTimeout(() => { if (hasSensor === null && !tilt.at) { hasSensor = false; if (phase === 'setup') toSetup('Deze telefoon heeft geen waterpas voor de browser. Zet hem zo recht mogelijk neer, bijvoorbeeld tegen een stapel boeken.'); } }, 2000);
 }
 function stopStream() {
   cancelAnimationFrame(loop); loop = 0;
-  if (stream) stream.getTracks().forEach(t => t.stop()); stream = null;
+  setTorch(false);
+  if (stream) stream.getTracks().forEach(t => t.stop()); stream = null; torch = null;
   try { wake?.release(); } catch {} wake = null;
+  signal(null);
 }
 function msg(t, good) { $('msg').textContent = t; $('msg').classList.toggle('good', !!good); }
+function signal(s) { document.body.classList.toggle('sig-good', s === 'good'); document.body.classList.toggle('sig-bad', s === 'bad'); }
+function setTorch(on) {
+  if (!torch || torchOn === on) return; torchOn = on;
+  torch.applyConstraints({ advanced: [{ torch: on }] }).catch(() => { torch = null; });
+}
 
 async function loadLive() {
   if (!live) {
@@ -104,86 +151,133 @@ async function loadLive() {
   cancelAnimationFrame(loop); loop = requestAnimationFrame(tick);
 }
 
+const levelGood = lim => tilt.pitch === null || (Math.abs(tilt.pitch) < lim && Math.abs(tilt.roll) < lim);
+
 // Beoordeel houding en camerastand; geef aanwijzingen.
+function poseProblem(a, c) {
+  const k = cur();
+  if (!a) return 'Ik zie je nog niet. Ga verder naar achteren en zorg voor goed licht.';
+  const X = i => a[i].x * c.width, Y = i => a[i].y * c.height, vis = i => a[i].visibility ?? 1;
+  const inF = i => a[i].x > .01 && a[i].x < .99 && a[i].y > .01 && a[i].y < .99;
+  const sw = Math.abs(X(11) - X(12)), torso = Math.abs((Y(23) + Y(24)) / 2 - (Y(11) + Y(12)) / 2) || 1;
+  const headTop = Y(0) - torso * .55;
+  if (!(inF(27) && inF(28) && vis(27) > .5 && vis(28) > .5) || headTop < c.height * .01) return 'Je staat niet helemaal in beeld. Ga verder naar achteren.';
+  if ((Y(27) - headTop) < c.height * .55) return 'Kom iets dichterbij, je bent erg klein in beeld.';
+  if (Math.abs((X(11) + X(12)) / 2 - c.width / 2) > c.width * .18) return 'Ga meer in het midden van het beeld staan.';
+  const ratio = sw / torso;
+  const armsAway = () => {
+    const gap = sw * .25, near = i => Math.min(Math.abs(X(i) - X(23)), Math.abs(X(i) - X(24)));
+    if (near(15) < gap || near(16) < gap) return 'Houd je armen iets verder van je lichaam.';
+    if (Y(15) < Y(11) || Y(16) < Y(12)) return 'Laat je armen iets zakken, schuin omlaag.';
+    return null;
+  };
+  if (k === 'front' || k === 'back') {
+    if (ratio < .45) return k === 'front' ? 'Draai je recht naar de camera.' : 'Draai je rug recht naar de camera.';
+    return armsAway();
+  }
+  if (k === 'side') {
+    if (ratio > .3) return 'Draai een kwartslag, met je zij naar de camera.';
+    const s = vis(11) >= vis(12) ? 11 : 12, e = s + 2, h = s + 12;
+    const ang = Math.abs(Math.atan2(X(e) - X(s), Y(e) - Y(s))) * 180 / Math.PI;
+    if (ang > 25) return 'Houd je ellebogen tegen je zij, bovenarmen recht naar beneden.';
+    if (Math.abs(X(s) - X(h)) > torso * .2) return 'Sta rechtop, laat je schouders ontspannen zakken.';
+    return null;
+  }
+  // schuin: verhouding schouderbreedte/romp vergeleken met de voorfoto, doel ongeveer 0,7
+  const ref = S.refRatio || .75, q = ratio / ref;
+  if (q > .86) return 'Draai nog iets verder, ongeveer een halve kwartslag.';
+  if (q < .55) return 'Draai iets terug naar de camera.';
+  return armsAway();
+}
+
 function evaluate(a) {
   const c = $('skel'), x = c.getContext('2d'); x.clearRect(0, 0, c.width, c.height);
-  const k = cur(); let problem = null;
-  if (!a) problem = 'Ik zie je nog niet. Ga verder naar achteren en zorg voor goed licht.';
-  else {
-    const vis = i => a[i].visibility ?? 1, inF = i => a[i].x > .01 && a[i].x < .99 && a[i].y > .01 && a[i].y < .99;
-    // skelet
+  if (a) {
     const pairs = [[11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 24], [23, 24], [23, 25], [25, 27], [24, 26], [26, 28]];
     x.lineWidth = Math.max(3, c.width / 200); x.strokeStyle = 'rgba(245,196,0,.9)';
     for (const [i, j] of pairs) { x.beginPath(); x.moveTo(a[i].x * c.width, a[i].y * c.height); x.lineTo(a[j].x * c.width, a[j].y * c.height); x.stroke(); }
-    const sw = Math.abs(a[11].x - a[12].x), torso = Math.abs((a[23].y + a[24].y) / 2 - (a[11].y + a[12].y) / 2);
-    const headTop = a[0].y - torso * .55;
-    if (!(inF(27) && inF(28) && vis(27) > .5 && vis(28) > .5) || headTop < .01) problem = 'Je staat niet helemaal in beeld. Ga verder naar achteren.';
-    else if ((a[27].y - headTop) < .55) problem = 'Kom iets dichterbij, je bent erg klein in beeld.';
-    else if (Math.abs((a[11].x + a[12].x) / 2 - .5) > .18) problem = 'Ga meer in het midden van het beeld staan.';
-    else if (k !== 'side') {
-      if (sw / torso < .45) problem = k === 'front' ? 'Draai je recht naar de camera.' : 'Draai je rug recht naar de camera.';
-      else {
-        const gap = sw * .25;
-        const away = Math.min(Math.abs(a[15].x - a[23].x), Math.abs(a[15].x - a[24].x)) > gap && Math.min(Math.abs(a[16].x - a[23].x), Math.abs(a[16].x - a[24].x)) > gap;
-        if (!away) problem = 'Houd je armen iets verder van je lichaam.';
-        else if (a[15].y < a[11].y || a[16].y < a[12].y) problem = 'Laat je armen iets zakken, schuin omlaag.';
-      }
-    } else if (sw / torso > .3) problem = 'Draai een kwartslag, met je zij naar de camera.';
   }
-  // waterpas
-  let levelOk = true;
-  if (tilt.pitch !== null) {
-    levelOk = Math.abs(tilt.pitch) < 3 && Math.abs(tilt.roll) < 3;
-    if (!problem && !levelOk) problem = Math.abs(tilt.pitch) >= 3 ? (tilt.pitch > 0 ? 'Kantel de telefoon iets naar achteren, hij moet recht staan.' : 'Kantel de telefoon iets naar voren, hij moet recht staan.') : 'Houd de telefoon recht, hij staat scheef.';
+  if (phase === 'setup') {
+    // alleen de telefoon recht zetten
+    if (hasSensor !== false && tilt.pitch !== null) {
+      const ok = levelGood(2.5);
+      if (ok) { if (!levelSince) levelSince = Date.now(); } else levelSince = 0;
+      const ready = ok && Date.now() - levelSince > 1500;
+      if (ready && $('timer').disabled) { $('timer').disabled = false; beep(1320, .25); $('bigleveltxt').textContent = 'Recht! Tik op Start zelfontspanner'; $('setuptxt').textContent = 'De telefoon staat recht. Tik op Start zelfontspanner en loop naar je plek.'; }
+      if (!ok && !$('timer').disabled) { $('timer').disabled = true; $('bigleveltxt').textContent = 'Zet de telefoon recht'; }
+      if (!ok) $('bigleveltxt').textContent = Math.abs(tilt.pitch) >= 2.5 ? (tilt.pitch > 0 ? 'Kantel iets naar achteren' : 'Kantel iets naar voren') : 'Draai de telefoon recht';
+    }
+    msg(poseProblem(a, c) || 'Houding is goed.', false);
+    return;
   }
-  const ok = !problem;
-  if (ok) msg(armed ? 'Goed zo, blijf zo staan.' : 'Goed! Je kunt de foto maken.', true); else msg(problem);
-  if (armed && !counting) {
-    if (ok) { if (!okSince) okSince = Date.now(); if (Date.now() - okSince > 800) countdown(); }
-    else { okSince = 0; say(problem); }
+  // phase armed: telefoon bewaken, houding beoordelen, signalen geven
+  if (tilt.pitch !== null && !levelGood(4.5)) {
+    say('De telefoon staat niet meer recht. Zet hem opnieuw neer.', true);
+    counting = false; $('count').hidden = true;
+    toSetup('De telefoon is verschoven. Zet hem opnieuw recht.');
+    return;
   }
+  const problem = poseProblem(a, c), ok = !problem;
   evaluate.ok = ok;
+  if (ok) msg('Goed zo, blijf zo staan.', true); else msg(problem);
+  signal(ok ? 'good' : 'bad');
+  if (torch) setTorch(ok ? (Math.floor(Date.now() / 400) % 2 === 0) : false);
+  if (counting) return;
+  if (ok) { if (!okSince) okSince = Date.now(); if (Date.now() - okSince > 800) countdown(); }
+  else {
+    okSince = 0; say(problem);
+    if (Date.now() - lastBeep > 1500) { lastBeep = Date.now(); beep(440, .08, .15); }
+  }
 }
 
 addEventListener('devicemotion', e => {
   const g = e.accelerationIncludingGravity; if (!g || g.x === null) return;
+  hasSensor = true; tilt.at = Date.now();
   const n = Math.hypot(g.x, g.y, g.z) || 1;
   tilt.pitch = Math.asin(Math.max(-1, Math.min(1, g.z / n))) * 180 / Math.PI;
   const r = Math.atan2(g.x, g.y) * 180 / Math.PI;
   tilt.roll = r - Math.round(r / 90) * 90;
-  const L = $('level'), i = L.querySelector('i');
-  i.style.transform = `translate(${Math.max(-24, Math.min(24, tilt.roll * 3))}px,${Math.max(-24, Math.min(24, -tilt.pitch * 3))}px)`;
-  L.classList.toggle('good', Math.abs(tilt.pitch) < 3 && Math.abs(tilt.roll) < 3);
+  const good = Math.abs(tilt.pitch) < 2.5 && Math.abs(tilt.roll) < 2.5;
+  const L = $('level');
+  L.querySelector('i').style.transform = `translate(${Math.max(-24, Math.min(24, tilt.roll * 3))}px,${Math.max(-24, Math.min(24, -tilt.pitch * 3))}px)`;
+  L.classList.toggle('good', good);
   $('leveltxt').textContent = `${Math.round(Math.abs(tilt.pitch))}° · ${Math.round(Math.abs(tilt.roll))}°`;
+  const B = $('biglevel'), bi = B.querySelector('i'), lim = 90, cl = x => Math.max(-lim, Math.min(lim, x));
+  bi.style.transform = `translate(${cl(tilt.roll * 6)}px,${cl(-tilt.pitch * 6)}px)`;
+  B.classList.toggle('good', good);
 });
 
 async function countdown() {
-  counting = true; const c = $('count'); c.hidden = false;
+  counting = true; const c = $('count');
+  say(cur() === 'side' ? 'Adem normaal uit en sta stil.' : 'Sta stil.', true);
+  await new Promise(r => setTimeout(r, 1400));
   for (const n of [3, 2, 1]) {
-    c.textContent = n; say(String(n));
+    if (!counting || !evaluate.ok) { c.hidden = true; counting = false; okSince = 0; return; }
+    c.hidden = false; c.textContent = n; beep(880, .12); say(String(n), true);
     await new Promise(r => setTimeout(r, 1000));
-    if (!evaluate.ok) { c.hidden = true; counting = false; okSince = 0; return; }
   }
-  c.hidden = true; counting = false; armed = false; $('timer').textContent = 'Zelfontspanner';
-  say('Klik. Foto gemaakt.');
+  if (!counting || !evaluate.ok) { c.hidden = true; counting = false; okSince = 0; return; }
+  c.hidden = true; counting = false;
+  beep(1320, .5, .3); say('Klik. Foto gemaakt. Je kunt naar de telefoon lopen.', true);
   capture();
 }
 
 $('timer').addEventListener('click', () => {
-  armed = !armed; okSince = 0;
-  $('timer').textContent = armed ? 'Zelfontspanner stoppen' : 'Zelfontspanner';
-  if (armed) say('Ga in positie staan. De foto wordt gemaakt zodra alles goed is.');
+  audio();
+  phase = 'armed'; okSince = 0; $('biglevel').hidden = true;
+  $('setuptxt').textContent = 'Zelfontspanner staat aan. Loop naar je plek.';
+  say(SPOKEN[cur()], true);
 });
 $('shoot').addEventListener('click', () => capture());
 $('flip').addEventListener('click', () => { facing = facing === 'user' ? 'environment' : 'user'; startStream(); });
-$('sound').addEventListener('click', e => { sound = !sound; e.target.textContent = sound ? 'Geluid aan' : 'Geluid uit'; e.target.setAttribute('aria-pressed', sound); });
+$('sound').addEventListener('click', e => { sound = !sound; e.target.textContent = sound ? 'Geluid aan' : 'Geluid uit'; e.target.setAttribute('aria-pressed', sound); if (sound) audio(); });
 $('skip').addEventListener('click', () => { stopStream(); S.views[cur()] = null; nextView(); });
 $('pick').addEventListener('change', async e => { const f = e.target.files[0]; e.target.value = ''; if (f) { stopStream(); await useBase(await toBase(f)); } });
 
 async function capture() {
   const v = $('video'); if (!stream || !v.videoWidth) return;
   const base = await toBase(v);
-  stopStream();
+  stopStream(); phase = 'setup';
   await useBase(base);
 }
 
@@ -191,7 +285,14 @@ async function capture() {
 const editor = makeEditor($('editor'), () => update());
 const MHELP = {
   height: 'Geel punt boven op je hoofd (op de schedel, niet op het haar) en onder je voetzool. Alleen de hoogte telt.',
-  obj: 'Zet de gele punten op twee hoeken van het A4-blad, langs de kant die je hierboven kiest.'
+  marker: 'Het merkteken is automatisch gevonden. De app meet de afstand tussen de zwart-witte hoeken.',
+  obj: 'Zet de gele punten op twee hoeken van een A4-blad, langs de kant die je hieronder kiest.'
+};
+const CHECK = {
+  front: 'Controleer de rode schouderpunten (uiterste botpunt van de schouder), elleboog en pols, en de blauwe punten op het volste deel van de borst.',
+  back: 'Controleer de schouderpunten, de nekwervel (het uitstekende botje onderaan je nek) en de blauwe punten (zijkanten van de rug, op dezelfde hoogte als op de voorfoto).',
+  side: 'Controleer de blauwe punten: voorkant van de borst en de rug, op dezelfde hoogte als op de voorfoto.',
+  diag: 'Controleer de blauwe punten: de twee buitenkanten van de borst, op dezelfde hoogte als op de voorfoto.'
 };
 
 async function useBase(base) {
@@ -203,17 +304,10 @@ async function useBase(base) {
   $('editstatus').textContent = 'Punten zoeken…';
   editor.setView(v, S.known); syncControls(); update();
   try {
-    const r = await autoPlace(v, f => { $('editstatus').textContent = `Herkenning laden… ${Math.round(f * 100)}%`; });
+    const r = await autoPlace(v, { chestFrac: k === 'front' ? null : S.chestFrac, progress: f => { $('editstatus').textContent = `Herkenning laden… ${Math.round(f * 100)}%`; } });
+    if (k === 'front' && v.lm) S.refRatio = v.lm.sw / v.lm.torso;
     if (!r.ok) $('editstatus').textContent = 'Ik kon je niet herkennen. Zet de punten zelf op de juiste plek.';
-    else {
-      if (!r.fullBody && v.method === 'height') { setMethod(v, 'obj'); }
-      $('editstatus').textContent = (k === 'front'
-        ? 'Controleer de rode schouderpunten (uiterste botpunt van de schouder) en de blauwe punten (zijkanten van de borst, net onder de oksels).'
-        : k === 'back'
-          ? 'Controleer de schouderpunten, de nekwervel (het uitstekende botje onderaan je nek) en de blauwe punten (zijkanten van de rug, onder de oksels).'
-          : 'Controleer de blauwe punten: voorkant van de borst en de rug, op dezelfde hoogte als op de voorfoto.')
-        + (!r.fullBody ? ' Je staat niet helemaal in beeld: gebruik het A4-blad als schaal.' : '');
-    }
+    else $('editstatus').textContent = CHECK[k] + (!r.fullBody ? ' Je staat niet helemaal in beeld, dus lichaamslengte werkt niet als schaal' + (v.marker ? '; het merkteken wordt gebruikt.' : ': zet de gele punten op de hoeken van een A4-blad.') : '');
   } catch (e) {
     console.error(e);
     $('editstatus').textContent = 'Automatisch zoeken lukt niet op dit toestel. Zet de punten zelf op de juiste plek.';
@@ -223,7 +317,7 @@ async function useBase(base) {
 
 function syncControls() {
   const v = S.views[cur()]; if (!v) return;
-  document.querySelectorAll('#mseg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.m === v.method));
+  document.querySelectorAll('#mseg button').forEach(b => { b.setAttribute('aria-pressed', b.dataset.m === v.method); b.disabled = b.dataset.m === 'marker' && !v.marker; });
   $('objbox').hidden = v.method !== 'obj';
   $('objp').value = String(S.known.obj);
   $('mhelp').textContent = MHELP[v.method];
@@ -232,31 +326,35 @@ function syncControls() {
 function update() {
   editor.setKnown(S.known);
   const m = measures(S.views, S.known);
-  editor.render(m);
+  editor.render();
   renderResults($('res'), m);
+  const v = S.views[cur()];
+  const n = v ? scaleNote(v, S.known) : '';
+  $('scalenote').textContent = n; $('scalenote').style.color = /Let op/.test(n) ? 'var(--red)' : '';
 }
-$('mseg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; setMethod(S.views[cur()], b.dataset.m); syncControls(); update(); });
+$('mseg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || b.disabled) return; S.views[cur()].method = b.dataset.m; syncControls(); update(); editor.render(); });
 $('objp').addEventListener('change', () => { S.known.obj = +$('objp').value; update(); });
 $('faceon').addEventListener('change', () => { const v = S.views[cur()]; v.face.on = $('faceon').checked; editor.refreshPhoto(); update(); });
 $('facesize').addEventListener('input', () => { const v = S.views[cur()]; v.face.size = +$('facesize').value; update(); });
 $('facesize').addEventListener('change', () => editor.refreshPhoto());
 $('retake').addEventListener('click', () => { S.views[cur()] = null; openCam(); });
 $('prev').addEventListener('click', () => { if (S.idx > 0) goView(S.idx - 1); else { show('s-start'); steps(); } });
-$('next').addEventListener('click', () => nextView());
+$('next').addEventListener('click', () => {
+  if (cur() === 'front') { const f = chestFrac(S.views.front); if (f !== null && isFinite(f)) S.chestFrac = f; }
+  nextView();
+});
 
 function goView(i) {
   S.idx = i; const v = S.views[ORDER[i]];
-  if (v) { show('s-edit'); steps(); $('edittitle').textContent = `${VIEWS[v.key].naam}: punten controleren`; $('editstatus').textContent = ''; editor.setView(v, S.known); syncControls(); update(); }
+  if (v) { show('s-edit'); steps(); $('edittitle').textContent = `${VIEWS[v.key].naam}: punten controleren`; $('editstatus').textContent = CHECK[v.key]; editor.setView(v, S.known); syncControls(); update(); }
   else openCam();
 }
-function nextView() {
-  if (S.idx < ORDER.length - 1) goView(S.idx + 1);
-  else toSend();
-}
+function nextView() { if (S.idx < ORDER.length - 1) goView(S.idx + 1); else toSend(); }
 
 // ---------- versturen ----------
 let pkg = null;
 async function toSend() {
+  stopStream();
   show('s-send'); S.idx = ORDER.length; steps();
   $('sendstatus').textContent = 'Maatblad maken…';
   pkg = await buildPackage(S.views, S.known, { naam: S.naam, bedrijf: CONFIG.bedrijf });
@@ -281,7 +379,7 @@ $('send').addEventListener('click', async () => {
   }
 });
 $('back').addEventListener('click', () => goView(0));
-$('restart').addEventListener('click', () => { S.views = { front: null, back: null, side: null }; S.idx = 0; show('s-start'); steps(); });
+$('restart').addEventListener('click', () => { S.views = { front: null, back: null, side: null, diag: null }; S.idx = 0; S.chestFrac = null; show('s-start'); steps(); });
 
 steps();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

@@ -1,0 +1,64 @@
+# Maakt merkteken.pdf. Gebruik: python3 tools/merkteken.py  (vereist reportlab)
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.units import mm
+from reportlab.pdfgen import canvas
+W, H = A4
+c = canvas.Canvas('merkteken.pdf', pagesize=A4)
+c.setTitle('Meetmerkteken'); c.setAuthor('Togahuis'); c.setSubject('Print op 100% (werkelijke grootte)')
+T = lambda y: H - y * mm   # y in mm vanaf de bovenkant
+
+# greepstrook boven
+gy = 24
+c.setFillColorRGB(.92, .92, .92); c.rect(0, T(gy), W, gy * mm, stroke=0, fill=1)
+c.setDash(3, 2); c.setStrokeColorRGB(.5, .5, .5); c.setLineWidth(.6); c.line(10 * mm, T(gy), W - 10 * mm, T(gy)); c.setDash()
+c.setFillColorRGB(.25, .25, .25); c.setFont('Helvetica-Bold', 13); c.drawCentredString(W / 2, T(11), 'Greepstrook: hier vasthouden')
+c.setFont('Helvetica', 9); c.drawCentredString(W / 2, T(17), 'Vingers niet op het zwart-witte vlak. Print op 100% en plak het blad op stevig karton.')
+
+# merkteken: 2 x 2 vakken van 80 mm, linksboven en rechtsonder zwart, stip rechtsboven
+S = 80; x0 = 25; y0 = 34
+c.setFillColorRGB(0, 0, 0)
+c.rect(x0 * mm, T(y0 + S), S * mm, S * mm, stroke=0, fill=1)
+c.rect((x0 + S) * mm, T(y0 + 2 * S), S * mm, S * mm, stroke=0, fill=1)
+c.circle((x0 + S + S / 2) * mm, T(y0 + S / 2), 7 * mm, stroke=0, fill=1)
+
+# controlelijn van 100 mm
+ly = y0 + 2 * S + 12; lx = 55
+c.setStrokeColorRGB(0, 0, 0); c.setLineWidth(.8); c.line(lx * mm, T(ly), (lx + 100) * mm, T(ly))
+c.setFont('Helvetica', 8)
+for i in range(0, 101, 5):
+    h = 4 if i % 10 == 0 else 2; c.setLineWidth(.6 if i % 10 == 0 else .3)
+    c.line((lx + i) * mm, T(ly), (lx + i) * mm, T(ly - h))
+    if i % 10 == 0: c.drawCentredString((lx + i) * mm, T(ly + 3.5), str(i // 10))
+c.setFont('Helvetica-Bold', 10); c.drawCentredString(W / 2, T(ly + 9), 'Controle: deze lijn moet precies 10 cm zijn, en elk vak 8 x 8 cm. Anders opnieuw printen op 100%.')
+
+# houdingen
+py = ly + 16
+c.setFont('Helvetica-Bold', 11); c.drawString(20 * mm, T(py), 'Zo houd je het vast')
+def figure(cx, top, mode):
+    s = .26
+    X = lambda u: (cx + u * s) * mm; Y = lambda v: T(top + v * s)
+    c.setStrokeColorRGB(0, 0, 0); c.setLineWidth(1.3); c.setLineCap(1); c.setFillColorRGB(0, 0, 0)
+    c.circle(X(0), Y(12), 12 * s * mm, stroke=1, fill=0)
+    c.line(X(0), Y(24), X(0), Y(95))
+    if mode == 'side':
+        c.line(X(0), Y(95), X(-4), Y(150)); c.line(X(0), Y(95), X(4), Y(150))
+        c.line(X(0), Y(30), X(2), Y(62)); c.line(X(2), Y(62), X(30), Y(70))
+        c.rect(X(24), Y(98), 18 * s * mm, 26 * s * mm, stroke=1, fill=0)
+        c.rect(X(24), Y(85), 9 * s * mm, 13 * s * mm, stroke=0, fill=1); c.rect(X(33), Y(98), 9 * s * mm, 13 * s * mm, stroke=0, fill=1)
+    else:
+        c.line(X(0), Y(95), X(-12), Y(150)); c.line(X(0), Y(95), X(12), Y(150))
+        c.line(X(0), Y(30), X(-34), Y(88))
+        c.line(X(0), Y(30), X(26), Y(78))
+        c.rect(X(22), Y(108), 22 * s * mm, 30 * s * mm, stroke=1, fill=0)
+        c.rect(X(22), Y(93), 11 * s * mm, 15 * s * mm, stroke=0, fill=1); c.rect(X(33), Y(108), 11 * s * mm, 15 * s * mm, stroke=0, fill=1)
+labels = [('front', 'Voorkant', 'In één hand, naast je dij laten hangen.', 'De andere arm wordt gemeten.'),
+          ('back', 'Rugzijde', 'Zoals bij de voorkant, met je rug', 'naar de camera.'),
+          ('side', 'Zijkant', 'Met beide handen vóór je, in het midden,', 'op de kant; ellebogen tegen je zij.')]
+for i, (m, t, l1, l2) in enumerate(labels):
+    cx = 38 + i * 67
+    figure(cx, py + 4, m)
+    c.setFillColorRGB(0, 0, 0); c.setFont('Helvetica-Bold', 10); c.drawCentredString(cx * mm, T(py + 49), t)
+    c.setFont('Helvetica', 8); c.drawCentredString(cx * mm, T(py + 54), l1); c.drawCentredString(cx * mm, T(py + 58), l2)
+c.setFont('Helvetica', 8); c.setFillColorRGB(.35, .35, .35)
+c.drawCentredString(W / 2, T(py + 66), 'Altijd de bedrukte kant recht naar de camera. Schuin van voren (optionele vierde foto): geen merkteken nodig.')
+c.showPage(); c.save()
