@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Maat nemen</title>
+<meta name="description" content="Neem je maten met je telefoon: drie foto's, en de app bepaalt schouderbreedte, armlengte, mouwlengte en borstomvang.">
+<meta name="theme-color" content="#f5c400">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Maat nemen">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<header class="top">
+ <h1>Maat nemen</h1>
+ <p id="sub">Drie foto's, en je maten zijn bekend.</p>
+ <div class="steps" id="steps"></div>
+</header>
+<main>
+
+<!-- Start -->
+<section class="screen" id="s-start">
+ <div class="two">
+  <div class="card">
+   <h2>Zo werkt het</h2>
+   <ul class="tips">
+    <li>Je maakt drie foto's: <b>voorkant</b>, <b>rugzijde</b> en <b>zijkant</b>. De app helpt je met de houding en houdt de camera recht.</li>
+    <li>Zet je telefoon op <b>navelhoogte</b> tegen iets stevigs, of laat iemand de foto's maken, op <b>2 à 3 meter</b> afstand.</li>
+    <li>Draag een <b>strak shirt</b> (of geen shirt) en zorg dat je <b>helemaal in beeld</b> staat.</li>
+    <li>Heb je een <b>A4-blad</b>? Plak het tussen je schouderbladen. Dat maakt de rugmeting nog nauwkeuriger. Het hoeft niet.</li>
+    <li>Je <b>gezicht wordt onherkenbaar gemaakt</b> en locatiegegevens worden verwijderd voordat er iets wordt verstuurd. Alles wordt op je eigen telefoon berekend.</li>
+   </ul>
+  </div>
+  <form class="card" id="startform" style="display:flex;flex-direction:column;gap:14px">
+   <div class="field"><label for="naam">Naam of ordernummer</label><input type="text" id="naam" autocomplete="name" required></div>
+   <div class="field"><label for="lengte">Je lichaamslengte in cm (zonder schoenen)</label><input type="number" id="lengte" min="100" max="230" step="0.5" inputmode="decimal" required></div>
+   <p class="small">Meet je lengte tegen de muur met een boek op je hoofd. Hoe nauwkeuriger, hoe beter de maten.</p>
+   <label class="check"><input type="checkbox" id="leeftijd" required><span id="leeftijdtxt"></span></label>
+   <label class="check"><input type="checkbox" id="akkoord" required><span id="akkoordtxt"></span></label>
+   <button class="btn big tape" type="submit">Begin</button>
+  </form>
+ </div>
+</section>
+
+<!-- Camera -->
+<section class="screen" id="s-cam" hidden>
+ <div class="two">
+  <div>
+   <div class="cam" id="cam">
+    <video id="video" playsinline muted autoplay></video>
+    <canvas id="skel"></canvas>
+    <div class="level" id="level"><i></i><b id="leveltxt"></b></div>
+    <div class="count" id="count" hidden></div>
+    <div class="msg" id="msg">Camera starten…</div>
+   </div>
+  </div>
+  <div class="card" style="display:flex;flex-direction:column;gap:14px">
+   <h2 id="camtitle"></h2>
+   <ul class="tips" id="camtips"></ul>
+   <button class="btn big tape" id="timer" type="button">Zelfontspanner</button>
+   <p class="small">De zelfontspanner wacht tot je goed staat en de camera recht staat, telt dan af en maakt de foto.</p>
+   <div class="row">
+    <button class="btn alt" id="shoot" type="button">Nu foto maken</button>
+    <button class="btn alt" id="flip" type="button">Andere camera</button>
+    <button class="btn alt" id="sound" type="button" aria-pressed="true">Geluid aan</button>
+   </div>
+   <div class="row">
+    <label class="btn alt file">Bestaande foto kiezen<input type="file" id="pick" accept="image/*"></label>
+    <button class="btn alt" id="skip" type="button">Overslaan</button>
+   </div>
+   <div id="loadbox" hidden><p class="small" id="loadtxt">Herkenning laden…</p><div class="progress"><i id="loadbar"></i></div></div>
+  </div>
+ </div>
+</section>
+
+<!-- Controleren -->
+<section class="screen" id="s-edit" hidden>
+ <div class="two">
+  <div id="editor"></div>
+  <div class="card" style="display:flex;flex-direction:column;gap:16px">
+   <h2 id="edittitle"></h2>
+   <p class="status" id="editstatus"></p>
+   <div>
+    <p class="small" style="margin-bottom:6px">Schaal op deze foto</p>
+    <div class="seg" id="mseg"><button type="button" data-m="height">Lichaamslengte</button><button type="button" data-m="obj">A4-blad</button></div>
+    <div class="field" id="objbox" style="margin-top:8px"><label for="objp">Welke kant van het blad meet je?</label>
+     <select id="objp"><option value="29.7">Lange kant (29,7 cm)</option><option value="21">Korte kant (21 cm)</option></select></div>
+    <p class="small" id="mhelp" style="margin-top:6px"></p>
+   </div>
+   <div id="facebox">
+    <label class="check"><input type="checkbox" id="faceon" checked><span>Gezicht onherkenbaar maken</span></label>
+    <div class="field" style="margin-top:6px"><label for="facesize">Grootte van het vervaagde vlak</label><input type="range" id="facesize" min="0.6" max="2" step="0.05" value="1"></div>
+    <p class="small">Sleep het grijze punt om het vlak te verplaatsen.</p>
+   </div>
+   <div class="res" id="res"></div>
+   <div class="row"><button class="btn alt" id="prev" type="button">Vorige</button><button class="btn alt" id="retake" type="button">Foto opnieuw</button><button class="btn tape" id="next" type="button">Volgende</button></div>
+  </div>
+ </div>
+</section>
+
+<!-- Versturen -->
+<section class="screen" id="s-send" hidden>
+ <div class="two">
+  <div class="card"><img id="sheet" alt="Maatblad met foto's en maten" style="width:100%;border-radius:8px;display:block"></div>
+  <div class="card" style="display:flex;flex-direction:column;gap:14px">
+   <h2>Je maten</h2>
+   <div class="res" id="res2"></div>
+   <p id="sendtxt"></p>
+   <button class="btn big tape" id="send" type="button">Versturen</button>
+   <div id="dl" hidden class="row"></div>
+   <p class="status" id="sendstatus"></p>
+   <div class="row"><button class="btn alt" id="back" type="button">Terug naar foto's</button><button class="btn alt" id="restart" type="button">Opnieuw beginnen</button></div>
+  </div>
+ </div>
+</section>
+
+</main>
+<footer><span id="foot"></span> · <a href="privacy.html">Privacyverklaring</a></footer>
+<script type="module" src="js/klant.js"></script>
+</body>
+</html>

@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacyverklaring</title>
+<link rel="stylesheet" href="css/app.css">
+<style>main{max-width:760px}h2{margin:22px 0 6px;font-size:20px}</style>
+</head>
+<body>
+<header class="top"><h1>Privacyverklaring</h1><p>Maat nemen met de app van <span class="b"></span></p></header>
+<main>
+<p><b>Concept.</b> Laat deze tekst nakijken voordat de app voor klanten in gebruik gaat.</p>
+<h2>Wie is verantwoordelijk</h2>
+<p><span class="b"></span> is verantwoordelijk voor de gegevens die je met deze app verstuurt. Vragen of een verzoek om je gegevens in te zien of te laten verwijderen: <span id="contact"></span>.</p>
+<h2>Welke gegevens</h2>
+<ul class="tips">
+ <li>Drie foto's van je lichaam (voorkant, rugzijde, zijkant). Je gezicht is daarop onherkenbaar gemaakt, tenzij je dat zelf uitzet.</li>
+ <li>De meetpunten en de berekende maten, je lichaamslengte en de naam of het ordernummer dat je invult.</li>
+ <li>Geen locatie of toestelgegevens: die worden uit de foto's verwijderd voordat ze verstuurd worden.</li>
+</ul>
+<h2>Hoe het werkt</h2>
+<p>De app draait volledig op je eigen telefoon. Foto's worden niet naar een server geüpload. Pas als jij op <i>Versturen</i> tikt, stuur je zelf het maatblad en het gegevensbestand via WhatsApp, e-mail of een andere app naar <span class="b"></span>.</p>
+<h2>Waarvoor</h2>
+<p>Alleen om je maten te bepalen en te controleren voor je bestelling. De gegevens worden niet voor andere doelen gebruikt en niet met anderen gedeeld.</p>
+<h2>Grondslag en bewaartermijn</h2>
+<p>We gebruiken je gegevens op basis van je toestemming. Je kunt die altijd intrekken. Foto's worden uiterlijk na <span id="term"></span> verwijderd; daarna bewaren we alleen de maten bij je bestelling.</p>
+<h2>Jonger dan <span id="age"></span>?</h2>
+<p>Doe het samen met een ouder of verzorger; die geeft dan de toestemming.</p>
+<h2>Je rechten</h2>
+<p>Je mag je gegevens inzien, laten verbeteren of laten verwijderen. Ben je het niet eens met hoe we met je gegevens omgaan, dan kun je een klacht indienen bij de Autoriteit Persoonsgegevens.</p>
+<p><a href="index.html">Terug naar de app</a></p>
+</main>
+<script type="module">
+import { CONFIG } from './js/config.js';
+document.querySelectorAll('.b').forEach(e => e.textContent = CONFIG.bedrijf);
+document.getElementById('contact').textContent = [CONFIG.email, CONFIG.telefoon].filter(Boolean).join(' of ') || '(contactgegevens nog invullen in js/config.js)';
+document.getElementById('term').textContent = CONFIG.bewaartermijn;
+document.getElementById('age').textContent = CONFIG.minimumLeeftijd;
+</script>
+</body>
+</html>
