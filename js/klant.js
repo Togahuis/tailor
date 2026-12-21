@@ -1,5 +1,5 @@
 import { CONFIG } from './config.js';
-import { VIEWS, ORDER, newView, toBase, autoPlace, makeEditor, measures, renderResults, buildPackage, landmarker, scaleNote, chestFrac } from './core.js';
+import { VIEWS, ORDER, newView, toBase, autoPlace, makeEditor, measures, renderResults, buildPackage, landmarker, scaleNote, chestFrac, chestAboveHip } from './core.js';
 
 const $ = id => document.getElementById(id);
 const screens = ['s-start', 's-cam', 's-edit', 's-send'];
@@ -68,14 +68,14 @@ function tips(k) {
     side: ['Draai een kwartslag: je zij naar de camera.', 'Bovenarmen langs je lichaam, ellebogen tegen je zij.',
       m ? 'Merkteken: houd het met beide handen op heuphoogte vóór je, precies in het midden, op de kant zodat de bedrukte kant naar de camera wijst.' : 'Armen ontspannen naar beneden.',
       'Adem normaal uit, niet je buik intrekken.'],
-    diag: ['Draai vanaf de voorkant een halve kwartslag (ongeveer 45°).', 'Armen schuin omlaag, los van je lichaam.', 'Geen merkteken nodig. Deze foto maakt de borstomvang nauwkeuriger; je mag hem overslaan.']
+    diag: ['Draai vanaf de voorkant een halve kwartslag (ongeveer 45°).', 'Strek je armen horizontaal opzij, zodat ze de borst en rug niet bedekken.', 'Schouders laag houden, niet optrekken. Normaal uitademen.', 'Geen merkteken nodig. Deze foto maakt de borstomvang nauwkeuriger; je mag hem overslaan.']
   }[k];
 }
 const SPOKEN = {
   front: 'Ga recht voor de camera staan, armen schuin omlaag.',
   back: 'Ga met je rug naar de camera staan, armen schuin omlaag.',
   side: 'Draai een kwartslag, ellebogen tegen je zij.',
-  diag: 'Draai een halve kwartslag vanaf de voorkant, armen schuin omlaag.'
+  diag: 'Draai een halve kwartslag vanaf de voorkant en strek je armen horizontaal opzij. Schouders laag.'
 };
 
 let stream = null, facing = 'environment', live = null, loop = 0, wake = null, torch = null, torchOn = false;
@@ -189,7 +189,13 @@ function poseProblem(a, c) {
   const ref = S.refRatio || .75, q = ratio / ref;
   if (q > .86) return 'Draai nog iets verder, ongeveer een halve kwartslag.';
   if (q < .55) return 'Draai iets terug naar de camera.';
-  return armsAway();
+  // armen horizontaal: polsen en ellebogen ongeveer op schouderhoogte
+  const lim = torso * .22;
+  for (const [sh, el, wr] of [[11, 13, 15], [12, 14, 16]]) {
+    if (Y(wr) > Y(sh) + lim || Y(el) > Y(sh) + lim) return 'Strek je armen horizontaal opzij, op schouderhoogte.';
+    if (Y(wr) < Y(sh) - lim) return 'Laat je armen iets zakken, tot schouderhoogte.';
+  }
+  return null;
 }
 
 function evaluate(a) {
@@ -251,7 +257,7 @@ addEventListener('devicemotion', e => {
 
 async function countdown() {
   counting = true; const c = $('count');
-  say(cur() === 'side' ? 'Adem normaal uit en sta stil.' : 'Sta stil.', true);
+  say(cur() === 'side' || cur() === 'diag' ? 'Adem normaal uit en sta stil.' : 'Sta stil.', true);
   await new Promise(r => setTimeout(r, 1400));
   for (const n of [3, 2, 1]) {
     if (!counting || !evaluate.ok) { c.hidden = true; counting = false; okSince = 0; return; }
@@ -306,7 +312,7 @@ async function useBase(base) {
   $('editstatus').textContent = 'Punten zoeken…';
   editor.setView(v, S.known); syncControls(); update();
   try {
-    const r = await autoPlace(v, { chestFrac: k === 'front' ? null : S.chestFrac, progress: f => { $('editstatus').textContent = `Herkenning laden… ${Math.round(f * 100)}%`; } });
+    const r = await autoPlace(v, { chestFrac: k === 'front' ? null : S.chestFrac, chestAboveHipCm: S.chestAboveHipCm, known: S.known, progress: f => { $('editstatus').textContent = `Herkenning laden… ${Math.round(f * 100)}%`; } });
     if (k === 'front' && v.lm) S.refRatio = v.lm.sw / v.lm.torso;
     if (!r.ok) $('editstatus').textContent = 'Ik kon je niet herkennen. Zet de punten zelf op de juiste plek.';
     else $('editstatus').textContent = CHECK[k] + (!r.fullBody ? ' Je staat niet helemaal in beeld, dus lichaamslengte werkt niet als schaal' + (v.marker ? '; het merkteken wordt gebruikt.' : ': zet de gele punten op de hoeken van een A4-blad.') : '');
@@ -342,7 +348,7 @@ $('facesize').addEventListener('change', () => editor.refreshPhoto());
 $('retake').addEventListener('click', () => { S.views[cur()] = null; openCam(); });
 $('prev').addEventListener('click', () => { if (S.idx > 0) goView(S.idx - 1); else { show('s-start'); steps(); } });
 $('next').addEventListener('click', () => {
-  if (cur() === 'front') { const f = chestFrac(S.views.front); if (f !== null && isFinite(f)) S.chestFrac = f; }
+  if (cur() === 'front') { const f = chestFrac(S.views.front); if (f !== null && isFinite(f)) S.chestFrac = f; S.chestAboveHipCm = chestAboveHip(S.views.front, S.known); }
   nextView();
 });
 

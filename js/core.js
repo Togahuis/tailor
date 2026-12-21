@@ -235,7 +235,7 @@ export async function autoPlace(v, opts = {}) {
   const mid = (i, j) => ({ x: (p(i).x + p(j).x) / 2, y: (p(i).y + p(j).y) / 2 });
   const shM = mid(11, 12), hipM = mid(23, 24);
   const frac = opts.chestFrac ?? .25;
-  const chestY = shM.y + (hipM.y - shM.y) * frac;
+  let chestY = shM.y + (hipM.y - shM.y) * frac;
   v.lm = { shY: shM.y, hipY: hipM.y, sw: dist(p(11), p(12)), torso: hipM.y - shM.y };
 
   let top = 0, bot = H;
@@ -246,6 +246,14 @@ export async function autoPlace(v, opts = {}) {
   }
   const fullBody = Math.min(vis(27), vis(28)) > .5 && top > 2 && bot < H - 3;
   v.heightOk = fullBody;
+  // schaal nu al kiezen: lichaamslengte als die kan, anders merkteken, anders A4 met de hand
+  v.method = fullBody ? 'height' : v.marker ? 'marker' : 'obj';
+  // zij- en schuine foto: borstlijn op dezelfde afstand boven de heupen als op de voorfoto
+  // (de heupen bewegen niet mee als de armen omhoog gaan, de schouders wel)
+  if ((key === 'side' || key === 'diag') && opts.chestAboveHipCm && opts.known) {
+    const s = scaleBy(v, v.method, opts.known);
+    if (isFinite(s) && s > 0) chestY = hipM.y - opts.chestAboveHipCm / s;
+  }
 
   if (key === 'front' || key === 'back') {
     P.sl = p(11); P.sr = p(12);
@@ -281,12 +289,17 @@ export async function autoPlace(v, opts = {}) {
   F.ry = F.rx * 1.3;
   F.on = key !== 'back';
 
-  // schaal kiezen: lichaamslengte als die kan, anders merkteken, anders A4 met de hand
-  v.method = fullBody ? 'height' : v.marker ? 'marker' : 'obj';
   return { ok: true, fullBody };
 }
 
 // Hoogte van de borstlijn op een foto, als fractie tussen schouders en heupen.
+// Hoogte van de borstlijn boven de heupen in cm (voorfoto).
+export function chestAboveHip(v, known) {
+  if (!v || !v.lm || v.key !== 'front') return null;
+  const y = (v.P.cl.y + v.P.cr.y) / 2, s = scaleOf(v, known);
+  const cm = (v.lm.hipY - y) * s;
+  return isFinite(cm) && cm > 0 ? cm : null;
+}
 export function chestFrac(v) {
   if (!v || !v.lm || !v.lm.torso) return null;
   const P = v.P, y = v.key === 'front' ? (P.cl.y + P.cr.y) / 2 : v.key === 'back' ? (P.ul.y + P.ur.y) / 2 : null;

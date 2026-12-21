@@ -60,5 +60,5 @@ for i, (m, t, l1, l2) in enumerate(labels):
     c.setFillColorRGB(0, 0, 0); c.setFont('Helvetica-Bold', 10); c.drawCentredString(cx * mm, T(py + 49), t)
     c.setFont('Helvetica', 8); c.drawCentredString(cx * mm, T(py + 54), l1); c.drawCentredString(cx * mm, T(py + 58), l2)
 c.setFont('Helvetica', 8); c.setFillColorRGB(.35, .35, .35)
-c.drawCentredString(W / 2, T(py + 65), 'Altijd de bedrukte kant recht naar de camera. Schuin van voren (optionele vierde foto): geen merkteken nodig.')
+c.drawCentredString(W / 2, T(py + 65), 'Altijd de bedrukte kant recht naar de camera. Schuin van voren (optionele vierde foto): armen horizontaal, geen merkteken nodig.')
 c.showPage(); c.save()

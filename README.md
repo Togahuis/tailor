@@ -12,7 +12,7 @@ Web-app waarmee klanten met hun telefoon hun maten laten bepalen: schouderbreedt
 - Schaal per foto: lichaamslengte (kruin tot voetzool, uit het silhouet), het merkteken, of een A4-blad dat de klant zelf aanwijst.
 - Schouderbreedte en armlengte: uit de rugfoto als die er is, anders de voorfoto. Arm: de arm die het merkteken niet vasthoudt.
 - Borstomvang: met de schuine foto via de formule van Cauchy (omtrek = π/4 × (breedte voor + 2 × breedte schuin + diepte zij)), zonder aanname over de vorm. Zonder schuine foto: ovale doorsnede uit breedte en diepte. Zonder zijfoto: diepte geschat (voorlopig).
-- De borstlijn ligt op alle foto's op dezelfde hoogte tussen schouders en heupen als op de voorfoto.
+- De borstlijn ligt op alle foto's op dezelfde hoogte als op de voorfoto. Op de zij- en schuine foto wordt die gemeten vanaf de heupen (in cm), omdat de schouders meebewegen als de armen omhoog gaan. Bij de schuine foto houdt de klant de armen horizontaal, zodat ze borst en rug niet bedekken.
 
 Alles draait op het toestel zelf. Er is geen server en er worden geen foto's geüpload. Houdingsherkenning: MediaPipe Pose (Apache 2.0), meegeleverd in `mp/`.
 
