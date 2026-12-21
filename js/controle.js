@@ -1,5 +1,5 @@
 import { CONFIG } from './config.js';
-import { VIEWS, ORDER, makeEditor, measures, renderResults, readPackage, buildPackage, scaleNote } from './core.js';
+import { VIEWS, ORDER, makeEditor, measures, renderResults, readPackage, buildPackage, scaleNote, manualMarker } from './core.js';
 
 const $ = id => document.getElementById(id);
 $('foot').textContent = CONFIG.bedrijf; $('term').textContent = CONFIG.bewaartermijn;
@@ -30,6 +30,7 @@ function pick(k) {
 function sync() {
   const v = S.views[cur];
   document.querySelectorAll('#mseg button').forEach(b => { b.setAttribute('aria-pressed', b.dataset.m === v.method); b.disabled = b.dataset.m === 'marker' && !v.marker; });
+  $('manmark').textContent = v.marker ? 'Merkteken-punten verschuiven' : 'Merkteken zelf aanwijzen';
 }
 function update() {
   if (!S) return; editor.setKnown(S.known);
@@ -38,6 +39,11 @@ function update() {
 }
 $('vseg').addEventListener('click', e => { const b = e.target.closest('button'); if (b && !b.disabled) pick(b.dataset.v); });
 $('mseg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || b.disabled) return; S.views[cur].method = b.dataset.m; sync(); update(); });
+$('manmark').addEventListener('click', () => {
+  const v = S.views[cur];
+  if (!v.marker) manualMarker(v); else v.method = 'marker';
+  sync(); editor.setView(v, S.known); update();
+});
 $('lengte').addEventListener('input', () => { S.known.height = +$('lengte').value; update(); });
 $('merkcm').addEventListener('input', () => { S.known.marker = +$('merkcm').value || 16; update(); });
 $('obj').addEventListener('change', () => { S.known.obj = +$('obj').value; update(); });

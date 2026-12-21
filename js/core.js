@@ -20,7 +20,9 @@ export const DEFS = {
   ul: { n: 'Rug links', c: C.blue }, ur: { n: 'Rug rechts', c: C.blue },
   cf: { n: 'Borst voor', c: C.blue }, cb: { n: 'Rug', c: C.blue },
   dl: { n: 'Borst links', c: C.blue }, dr: { n: 'Borst rechts', c: C.blue },
-  gz: { n: 'Gezicht', c: C.grey }
+  gz: { n: 'Gezicht', c: C.grey },
+  m_a1: { n: 'Merk as 1', c: C.tape }, m_b1: { n: 'Merk as 1', c: C.tape },
+  m_a2: { n: 'Merk as 2', c: C.tape }, m_b2: { n: 'Merk as 2', c: C.tape }, m_x: { n: 'Merk midden', c: C.tape }
 };
 
 export const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -46,6 +48,22 @@ export function scaleBy(v, method, known) {
   return NaN;
 }
 export const scaleOf = (v, known) => scaleBy(v, v.method, known);
+
+// Na het verschuiven van merktekenpunten: assen en verhouding opnieuw berekenen.
+export function updateMarker(v) {
+  const M = v.marker.pts;
+  const L1 = dist(M.a1, M.b1), L2 = dist(M.a2, M.b2);
+  v.marker.axes = [L1, L2]; v.marker.ratio = Math.min(L1, L2) / Math.max(L1, L2);
+  // buitenhoeken volgen het midden en de assen (alleen voor de tekening)
+  M.oa = { x: M.a1.x + M.a2.x - M.x.x, y: M.a1.y + M.a2.y - M.x.y };
+  M.ob = { x: M.b1.x + M.b2.x - M.x.x, y: M.b1.y + M.b2.y - M.x.y };
+}
+// Merkteken met de hand aanwijzen: begint midden op de foto.
+export function manualMarker(v) {
+  const c = { x: v.W / 2, y: v.H / 2 }, d = v.W * .06;
+  v.marker = { pts: { x: c, a1: { x: c.x - d, y: c.y }, b1: { x: c.x + d, y: c.y }, a2: { x: c.x, y: c.y - d }, b2: { x: c.x, y: c.y + d } }, manual: true };
+  updateMarker(v); v.markerTried = true; v.method = 'marker';
+}
 
 // Controle: verschil tussen schaal uit lichaamslengte en uit het merkteken (in %), of null.
 export function scaleCheck(v, known) {
@@ -127,6 +145,7 @@ export function renderResults(el, m) {
 export function scaleNote(v, known) {
   const parts = [];
   if (v.marker) {
+    if (v.marker.manual) parts.push('Merktekenpunten zijn met de hand geplaatst of verschoven.');
     const rot = Math.acos(Math.min(1, v.marker.ratio)) * 180 / Math.PI;
     if (v.marker.ratio < .96) parts.push(`Het merkteken staat ongeveer ${Math.round(rot)}° gedraaid of is gebogen; de app gebruikt de langste as.`);
     const dv = scaleCheck(v, known);
@@ -277,11 +296,13 @@ export function chestFrac(v) {
 // ---------- Editor: foto met versleepbare punten ----------
 export function makeEditor(root, onChange) {
   root.classList.add('editor');
-  root.innerHTML = '<div class="wrap"><img alt="Foto met meetpunten"><svg aria-label="Meetpunten"></svg></div><div class="chips"></div><p class="hint">Sleep een punt, of kies een punt hieronder en tik op de foto om het daar te zetten.</p>';
+  root.innerHTML = '<div class="wrap" tabindex="0"><img alt="Foto met meetpunten"><svg aria-label="Meetpunten"></svg><div class="loupe" hidden></div></div><div class="chips"></div><p class="hint">Sleep een punt (een vergrootglas helpt je precies te mikken), of kies een punt hieronder en tik op de foto. Op een computer: klik op de foto en verschuif het gekozen punt met de pijltjestoetsen (Shift = grotere stap).</p>';
+  const loupe = root.querySelector('.loupe');
   const wrap = root.querySelector('.wrap'), img = root.querySelector('img'), svg = root.querySelector('svg'), chips = root.querySelector('.chips');
   let v = null, sel = null, drag = null, known = null, url = null;
 
-  function keys() { return [...SCALE_PTS[v.method], ...VIEWS[v.key].pts, ...(v.face.on ? ['gz'] : [])]; }
+  const MK = ['m_x', 'm_a1', 'm_b1', 'm_a2', 'm_b2'];
+  function keys() { return [...(v.method === 'marker' && v.marker ? MK : SCALE_PTS[v.method]), ...VIEWS[v.key].pts, ...(v.face.on ? ['gz'] : [])]; }
   function setView(view, k) { v = view; known = k; sel = keys()[0]; refreshPhoto(); render(); }
   function refreshPhoto() {
     if (!v) return;
@@ -289,8 +310,25 @@ export function makeEditor(root, onChange) {
     c.toBlob(b => { if (url) URL.revokeObjectURL(url); url = URL.createObjectURL(b); img.src = url; }, 'image/jpeg', .85);
     svg.setAttribute('viewBox', `0 0 ${v.W} ${v.H}`);
   }
-  const pos = k => k === 'gz' ? { x: v.face.cx, y: v.face.cy } : v.P[k];
-  const setPos = (k, q) => { if (k === 'gz') { v.face.cx = q.x; v.face.cy = q.y; } else v.P[k] = q; };
+  const pos = k => k === 'gz' ? { x: v.face.cx, y: v.face.cy } : k.startsWith('m_') ? v.marker.pts[k.slice(2)] : v.P[k];
+  const setPos = (k, q) => {
+    if (k === 'gz') { v.face.cx = q.x; v.face.cy = q.y; }
+    else if (k.startsWith('m_')) { v.marker.pts[k.slice(2)] = q; v.marker.manual = true; updateMarker(v); }
+    else v.P[k] = q;
+  };
+  // vergrootglas: 4x vergroot uitsnede rond het punt, met kruisje
+  function showLoupe(q) {
+    const dw = img.clientWidth, dh = img.clientHeight; if (!dw) return;
+    const f = dw / v.W, z = 4, size = 150;
+    const px = q.x * f, py = q.y * f;
+    loupe.hidden = false;
+    loupe.style.backgroundImage = `url("${img.src}")`;
+    loupe.style.backgroundSize = `${dw * z}px ${dh * z}px`;
+    loupe.style.backgroundPosition = `${size / 2 - px * z}px ${size / 2 - py * z}px`;
+    let lx = px - size - 30, ly = py - size - 30;
+    if (lx < 0) lx = px + 30; if (ly < 0) ly = py + 30;
+    loupe.style.left = lx + 'px'; loupe.style.top = ly + 'px';
+  }
 
   function render() {
     if (!v) return;
@@ -310,7 +348,7 @@ export function makeEditor(root, onChange) {
     if (v.marker) {
       const M = v.marker.pts, col = v.method === 'marker' ? C.tape : C.green;
       for (const sq of [[M.x, M.a1, M.oa, M.a2], [M.x, M.b1, M.ob, M.b2]]) g += `<polygon points="${sq.map(q => q.x + ',' + q.y).join(' ')}" fill="none" stroke="${col}" stroke-width="${sw * .6}"/>`;
-      g += L(M.a1, M.b1, col, ''); g += L(M.a2, M.b2, col, 'merkteken 16 cm');
+      g += L(M.a1, M.b1, col, ''); g += L(M.a2, M.b2, col, 'merkteken ' + fmt(known.marker || MARKER_CM, 2) + ' cm');
     }
     if (v.key === 'front' || v.key === 'back') {
       const sh = dist(P.el, P.sl) < dist(P.el, P.sr) ? P.sl : P.sr;
@@ -322,7 +360,7 @@ export function makeEditor(root, onChange) {
     } else if (v.key === 'side') g += L(P.cf, P.cb, C.blue, 'diepte ' + cm(P.cf, P.cb));
     else g += L(P.dl, P.dr, C.blue, 'schuin ' + cm(P.dl, P.dr));
     if (v.face.on) { const F = v.face; g += `<ellipse cx="${F.cx}" cy="${F.cy}" rx="${F.rx * F.size}" ry="${F.ry * F.size}" fill="none" stroke="#fff" stroke-width="${sw * .7}" stroke-dasharray="${r * .5} ${r * .5}"/>`; }
-    for (const k of keys()) {
+    for (const k of [...keys().filter(k => k !== sel), sel]) {
       const p = pos(k), on = k === sel;
       g += `<g class="pt" data-k="${k}"><circle class="h" cx="${p.x}" cy="${p.y}" r="${r * 2.6}"/>` +
         `<circle cx="${p.x}" cy="${p.y}" r="${on ? r * 1.25 : r}" fill="${DEFS[k].c}" stroke="${on ? '#fff' : '#000'}" stroke-width="${on ? r * .45 : r * .25}"/>` +
@@ -343,8 +381,17 @@ export function makeEditor(root, onChange) {
     else { setPos(sel, toImg(e)); if (sel === 'gz') refreshPhoto(); onChange(); }
     e.preventDefault(); render();
   });
-  svg.addEventListener('pointermove', e => { if (drag) { setPos(drag, toImg(e)); onChange(); } });
-  const end = () => { if (drag === 'gz') refreshPhoto(); drag = null; };
+  svg.addEventListener('pointermove', e => { if (drag) { const q = toImg(e); setPos(drag, q); if (drag !== 'gz') showLoupe(q); onChange(); } });
+  const end = () => { if (drag === 'gz') refreshPhoto(); drag = null; loupe.hidden = true; };
+  wrap.addEventListener('keydown', e => {
+    const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+    if (!d || !v || !sel) return;
+    e.preventDefault();
+    const st = e.shiftKey ? 5 : 1, p = pos(sel), q = { x: Math.max(0, Math.min(v.W, p.x + d[0] * st)), y: Math.max(0, Math.min(v.H, p.y + d[1] * st)) };
+    setPos(sel, q); showLoupe(q); onChange(); render();
+    clearTimeout(wrap._t); wrap._t = setTimeout(() => { loupe.hidden = true; if (sel === 'gz') refreshPhoto(); }, 900);
+  });
+  svg.addEventListener('pointerdown', () => wrap.focus({ preventScroll: true }), true);
   svg.addEventListener('pointerup', end); svg.addEventListener('pointercancel', end);
   chips.addEventListener('click', e => { const b = e.target.closest('button'); if (b) { sel = b.dataset.k; render(); } });
   const ro = new ResizeObserver(() => render()); ro.observe(wrap);
@@ -365,7 +412,7 @@ export async function buildPackage(views, known, meta) {
     photos[k] = c;
     const P = {}; for (const p in v.P) P[p] = norm(v, v.P[p]);
     let marker = null;
-    if (v.marker) { const M = {}; for (const p in v.marker.pts) M[p] = norm(v, v.marker.pts[p]); marker = { pts: M, axes: v.marker.axes.map(a => a / v.W), ratio: v.marker.ratio }; }
+    if (v.marker) { const M = {}; for (const p in v.marker.pts) M[p] = norm(v, v.marker.pts[p]); marker = { pts: M, axes: v.marker.axes.map(a => a / v.W), ratio: v.marker.ratio, manual: !!v.marker.manual }; }
     data.views[k] = { method: v.method, P, marker, heightOk: !!v.heightOk, face: v.face.on, img: c.toDataURL('image/jpeg', .85) };
     data.controle[VIEWS[k].naam] = scaleNote(v, known) || null;
   }
@@ -444,7 +491,7 @@ export async function readPackage(text) {
     if (e.marker) {
       const M = {}; for (const p in e.marker.pts) M[p] = un(e.marker.pts[p]);
       const axes = e.marker.axes.map(a => a * W);
-      v.marker = { pts: M, axes, ratio: e.marker.ratio, cmPerPx: MARKER_CM / Math.max(...axes) };
+      v.marker = { pts: M, axes, ratio: e.marker.ratio, manual: !!e.marker.manual };
       v.markerTried = true;
     }
     views[k] = v;
