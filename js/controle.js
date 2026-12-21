@@ -12,7 +12,7 @@ $('open').addEventListener('change', async e => {
   try {
     S = await readPackage(await f.text());
     $('who').textContent = (S.data.naam || 'Klant') + ' · ' + (S.data.datum || '');
-    $('lengte').value = S.known.height; $('obj').value = String(S.known.obj);
+    $('lengte').value = S.known.height; $('merkcm').value = S.known.marker; $('obj').value = String(S.known.obj);
     const o = $('orig'); o.innerHTML = '';
     for (const [k, v] of Object.entries(S.data.maten || {})) { const p = document.createElement('div'); p.textContent = `${k}: ${v === null ? '–' : String(v).replace('.', ',') + ' cm'}`; o.append(p); }
     const vs = $('vseg'); vs.innerHTML = '';
@@ -39,6 +39,7 @@ function update() {
 $('vseg').addEventListener('click', e => { const b = e.target.closest('button'); if (b && !b.disabled) pick(b.dataset.v); });
 $('mseg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || b.disabled) return; S.views[cur].method = b.dataset.m; sync(); update(); });
 $('lengte').addEventListener('input', () => { S.known.height = +$('lengte').value; update(); });
+$('merkcm').addEventListener('input', () => { S.known.marker = +$('merkcm').value || 16; update(); });
 $('obj').addEventListener('change', () => { S.known.obj = +$('obj').value; update(); });
 $('other').addEventListener('click', () => { $('s-check').hidden = true; $('s-open').hidden = false; });
 $('save').addEventListener('click', async () => {

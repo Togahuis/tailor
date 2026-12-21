@@ -12,8 +12,10 @@ const pl = document.createElement('a'); pl.href = 'privacy.html'; pl.textContent
 $('foot').textContent = CONFIG.bedrijf;
 
 // ---------- toestand ----------
-const S = { naam: '', merk: false, views: { front: null, back: null, side: null, diag: null }, idx: 0, known: { height: 180, obj: 29.7 }, chestFrac: null, refRatio: null };
-try { const o = JSON.parse(localStorage.getItem('tailor-start') || '{}'); if (o.naam) $('naam').value = o.naam; if (o.lengte) $('lengte').value = o.lengte; if (o.merk) $('merk').checked = true; } catch {}
+const S = { naam: '', merk: false, views: { front: null, back: null, side: null, diag: null }, idx: 0, known: { height: 180, obj: 29.7, marker: 16 }, chestFrac: null, refRatio: null };
+try { const o = JSON.parse(localStorage.getItem('tailor-start') || '{}'); if (o.naam) $('naam').value = o.naam; if (o.lengte) $('lengte').value = o.lengte; if (o.merk) $('merk').checked = true; if (o.lijn) $('lijn').value = o.lijn; } catch {}
+$('lijnbox').hidden = !$('merk').checked;
+$('merk').addEventListener('change', () => { $('lijnbox').hidden = !$('merk').checked; });
 const cur = () => ORDER[S.idx];
 
 function steps() {
@@ -47,8 +49,8 @@ function say(t, force) {
 // ---------- start ----------
 $('startform').addEventListener('submit', async e => {
   e.preventDefault();
-  S.naam = $('naam').value.trim(); S.known.height = +$('lengte').value; S.merk = $('merk').checked;
-  try { localStorage.setItem('tailor-start', JSON.stringify({ naam: S.naam, lengte: S.known.height, merk: S.merk })); } catch {}
+  S.naam = $('naam').value.trim(); S.known.height = +$('lengte').value; S.merk = $('merk').checked; S.known.marker = S.merk ? 16 * (+$('lijn').value || 10) / 10 : 16;
+  try { localStorage.setItem('tailor-start', JSON.stringify({ naam: S.naam, lengte: S.known.height, merk: S.merk, lijn: +$('lijn').value || 10 })); } catch {}
   audio();
   // iPhone: toestemming voor de bewegingssensor (waterpas) moet bij een tik gevraagd worden
   try { if (typeof DeviceMotionEvent !== 'undefined' && DeviceMotionEvent.requestPermission) await DeviceMotionEvent.requestPermission(); } catch {}

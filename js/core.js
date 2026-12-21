@@ -42,7 +42,7 @@ export function scaleBy(v, method, known) {
   const P = v.P;
   if (method === 'height') return known.height / Math.abs(P.h1.y - P.h2.y);
   if (method === 'obj') return known.obj / dist(P.o1, P.o2);
-  if (method === 'marker') return v.marker ? v.marker.cmPerPx : NaN;
+  if (method === 'marker') return v.marker ? (known.marker || MARKER_CM) / Math.max(...v.marker.axes) : NaN;
   return NaN;
 }
 export const scaleOf = (v, known) => scaleBy(v, v.method, known);
@@ -355,7 +355,7 @@ export function makeEditor(root, onChange) {
 const norm = (v, q) => ({ x: +(q.x / v.W).toFixed(5), y: +(q.y / v.H).toFixed(5) });
 export async function buildPackage(views, known, meta) {
   const m = measures(views, known);
-  const data = { app: 'tailor', versie: 2, datum: new Date().toLocaleString('nl-NL'), ...meta, lengte: known.height, voorwerp: known.obj, views: {}, maten: {}, controle: {} };
+  const data = { app: 'tailor', versie: 2, datum: new Date().toLocaleString('nl-NL'), ...meta, lengte: known.height, voorwerp: known.obj, merkteken: known.marker || MARKER_CM, views: {}, maten: {}, controle: {} };
   for (const [t, v] of resultRows(m)) data.maten[t] = isFinite(v) ? +v.toFixed(1) : null;
   data.methodeBorst = m.methode;
   const photos = {};
@@ -449,5 +449,5 @@ export async function readPackage(text) {
     }
     views[k] = v;
   }
-  return { data: d, views, known: { height: d.lengte, obj: d.voorwerp } };
+  return { data: d, views, known: { height: d.lengte, obj: d.voorwerp, marker: d.merkteken || MARKER_CM } };
 }

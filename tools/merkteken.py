@@ -8,11 +8,11 @@ c.setTitle('Meetmerkteken'); c.setAuthor('Togahuis'); c.setSubject('Print op 100
 T = lambda y: H - y * mm   # y in mm vanaf de bovenkant
 
 # greepstrook boven
+# alles minstens 10 mm van de rand, zodat printers niet automatisch verkleinen
 gy = 24
-c.setFillColorRGB(.92, .92, .92); c.rect(0, T(gy), W, gy * mm, stroke=0, fill=1)
-c.setDash(3, 2); c.setStrokeColorRGB(.5, .5, .5); c.setLineWidth(.6); c.line(10 * mm, T(gy), W - 10 * mm, T(gy)); c.setDash()
-c.setFillColorRGB(.25, .25, .25); c.setFont('Helvetica-Bold', 13); c.drawCentredString(W / 2, T(11), 'Greepstrook: hier vasthouden')
-c.setFont('Helvetica', 9); c.drawCentredString(W / 2, T(17), 'Vingers niet op het zwart-witte vlak. Print op 100% en plak het blad op stevig karton.')
+c.setFillColorRGB(.92, .92, .92); c.roundRect(12 * mm, T(gy), W - 24 * mm, (gy - 10) * mm, 3 * mm, stroke=0, fill=1)
+c.setFillColorRGB(.25, .25, .25); c.setFont('Helvetica-Bold', 13); c.drawCentredString(W / 2, T(16), 'Greepstrook: hier vasthouden')
+c.setFont('Helvetica', 9); c.drawCentredString(W / 2, T(21.5), 'Vingers niet op het zwart-witte vlak. Print op 100% (werkelijke grootte, A4) en plak het op karton.')
 
 # merkteken: 2 x 2 vakken van 80 mm, linksboven en rechtsonder zwart, stip rechtsboven
 S = 80; x0 = 25; y0 = 34
@@ -29,7 +29,7 @@ for i in range(0, 101, 5):
     h = 4 if i % 10 == 0 else 2; c.setLineWidth(.6 if i % 10 == 0 else .3)
     c.line((lx + i) * mm, T(ly), (lx + i) * mm, T(ly - h))
     if i % 10 == 0: c.drawCentredString((lx + i) * mm, T(ly + 3.5), str(i // 10))
-c.setFont('Helvetica-Bold', 10); c.drawCentredString(W / 2, T(ly + 9), 'Controle: deze lijn moet precies 10 cm zijn, en elk vak 8 x 8 cm. Anders opnieuw printen op 100%.')
+c.setFont('Helvetica-Bold', 10); c.drawCentredString(W / 2, T(ly + 9), 'Meet deze lijn na: hij hoort 10 cm te zijn. Wijkt hij af, vul dan de gemeten lengte in de app in.')
 
 # houdingen
 py = ly + 16
@@ -60,5 +60,5 @@ for i, (m, t, l1, l2) in enumerate(labels):
     c.setFillColorRGB(0, 0, 0); c.setFont('Helvetica-Bold', 10); c.drawCentredString(cx * mm, T(py + 49), t)
     c.setFont('Helvetica', 8); c.drawCentredString(cx * mm, T(py + 54), l1); c.drawCentredString(cx * mm, T(py + 58), l2)
 c.setFont('Helvetica', 8); c.setFillColorRGB(.35, .35, .35)
-c.drawCentredString(W / 2, T(py + 66), 'Altijd de bedrukte kant recht naar de camera. Schuin van voren (optionele vierde foto): geen merkteken nodig.')
+c.drawCentredString(W / 2, T(py + 65), 'Altijd de bedrukte kant recht naar de camera. Schuin van voren (optionele vierde foto): geen merkteken nodig.')
 c.showPage(); c.save()
