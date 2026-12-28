@@ -61,9 +61,9 @@ $('startform').addEventListener('submit', async e => {
 function tips(k) {
   const m = S.merk;
   return {
-    front: ['Recht voor de camera, voeten op heupbreedte.', 'Armen gestrekt schuin omlaag, los van je lichaam.',
+    front: ['Recht voor de camera, voeten op heupbreedte.', 'Armen ontspannen omlaag, ongeveer een handbreedte van je lichaam.',
       m ? 'Merkteken: pak het met één hand aan de greepstrook bovenaan en laat het naast je dij hangen, bedrukte kant naar de camera. De andere arm wordt gemeten.' : 'Kijk recht vooruit, schouders ontspannen.'],
-    back: ['Rug naar de camera, voeten op heupbreedte, haar uit je nek.', 'Armen gestrekt schuin omlaag, los van je lichaam.',
+    back: ['Rug naar de camera, voeten op heupbreedte, haar uit je nek.', 'Armen ontspannen omlaag, ongeveer een handbreedte van je lichaam.',
       m ? 'Merkteken: met één hand naast je dij laten hangen, bedrukte kant naar de camera.' : 'Schouders ontspannen.'],
     side: ['Draai een kwartslag: je zij naar de camera.', 'Bovenarmen langs je lichaam, ellebogen tegen je zij.',
       m ? 'Merkteken: houd het met beide handen op heuphoogte vóór je, precies in het midden, op de kant zodat de bedrukte kant naar de camera wijst.' : 'Armen ontspannen naar beneden.',
@@ -72,8 +72,8 @@ function tips(k) {
   }[k];
 }
 const SPOKEN = {
-  front: 'Ga recht voor de camera staan, armen schuin omlaag.',
-  back: 'Ga met je rug naar de camera staan, armen schuin omlaag.',
+  front: 'Ga recht voor de camera staan. Armen ontspannen omlaag, een handbreedte van je lichaam.',
+  back: 'Ga met je rug naar de camera staan. Armen ontspannen omlaag, een handbreedte van je lichaam.',
   side: 'Draai een kwartslag, ellebogen tegen je zij.',
   diag: 'Draai een halve kwartslag vanaf de voorkant en strek je armen horizontaal opzij. Schouders laag.'
 };
@@ -168,9 +168,10 @@ function poseProblem(a, c) {
   if (Math.abs((X(11) + X(12)) / 2 - c.width / 2) > c.width * .18) return 'Ga meer in het midden van het beeld staan.';
   const ratio = sw / torso;
   const armsAway = () => {
-    const gap = sw * .25, near = i => Math.min(Math.abs(X(i) - X(23)), Math.abs(X(i) - X(24)));
-    if (near(15) < gap || near(16) < gap) return 'Houd je armen iets verder van je lichaam.';
-    if (Y(15) < Y(11) || Y(16) < Y(12)) return 'Laat je armen iets zakken, schuin omlaag.';
+    // pols t.o.v. heupgewricht: handbreedte opening ≈ 0,3–0,9 × schouderbreedte
+    const near = i => Math.min(Math.abs(X(i) - X(23)), Math.abs(X(i) - X(24)));
+    if (near(15) < sw * .3 || near(16) < sw * .3) return 'Houd je armen een handbreedte van je lichaam.';
+    if (near(15) > sw * .9 || near(16) > sw * .9 || Y(15) < Y(23) - torso * .25 || Y(16) < Y(24) - torso * .25) return 'Laat je armen meer hangen, een handbreedte van je lichaam is genoeg.';
     return null;
   };
   if (k === 'front' || k === 'back') {

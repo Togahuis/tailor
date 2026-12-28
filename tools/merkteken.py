@@ -47,11 +47,11 @@ def figure(cx, top, mode):
         c.rect(X(24), Y(85), 9 * s * mm, 13 * s * mm, stroke=0, fill=1); c.rect(X(33), Y(98), 9 * s * mm, 13 * s * mm, stroke=0, fill=1)
     else:
         c.line(X(0), Y(95), X(-12), Y(150)); c.line(X(0), Y(95), X(12), Y(150))
-        c.line(X(0), Y(30), X(-34), Y(88))
-        c.line(X(0), Y(30), X(26), Y(78))
-        c.rect(X(22), Y(108), 22 * s * mm, 30 * s * mm, stroke=1, fill=0)
-        c.rect(X(22), Y(93), 11 * s * mm, 15 * s * mm, stroke=0, fill=1); c.rect(X(33), Y(108), 11 * s * mm, 15 * s * mm, stroke=0, fill=1)
-labels = [('front', 'Voorkant', 'In één hand, naast je dij laten hangen.', 'De andere arm wordt gemeten.'),
+        c.line(X(0), Y(30), X(-17), Y(90))
+        c.line(X(0), Y(30), X(18), Y(86))
+        c.rect(X(12), Y(116), 22 * s * mm, 30 * s * mm, stroke=1, fill=0)
+        c.rect(X(12), Y(101), 11 * s * mm, 15 * s * mm, stroke=0, fill=1); c.rect(X(23), Y(116), 11 * s * mm, 15 * s * mm, stroke=0, fill=1)
+labels = [('front', 'Voorkant', 'In één hand, naast je dij laten hangen.', 'Armen een handbreedte van je lichaam.'),
           ('back', 'Rugzijde', 'Zoals bij de voorkant, met je rug', 'naar de camera.'),
           ('side', 'Zijkant', 'Met beide handen vóór je, in het midden,', 'op de kant; ellebogen tegen je zij.')]
 for i, (m, t, l1, l2) in enumerate(labels):
