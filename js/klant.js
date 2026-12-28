@@ -7,7 +7,7 @@ const show = id => { for (const s of screens) $(s).hidden = s !== id; window.scr
 
 // ---------- teksten uit de configuratie ----------
 $('leeftijdtxt').textContent = `Ik ben ${CONFIG.minimumLeeftijd} jaar of ouder, of een ouder of verzorger doet dit samen met mij.`;
-$('akkoordtxt').append(`Ik geef ${CONFIG.bedrijf} toestemming om mijn foto's (met onherkenbaar gezicht) en maten te gebruiken om mijn maat te bepalen. Ze worden uiterlijk na ${CONFIG.bewaartermijn} verwijderd. `);
+$('akkoordtxt').append(`Ik geef ${CONFIG.bedrijf} toestemming om mijn foto's (met onherkenbaar gezicht) en maten te gebruiken om mijn maat te bepalen. Ze worden uiterlijk ${CONFIG.bewaartermijn.replace(/\bje\b/, "mijn")} verwijderd. `);
 const pl = document.createElement('a'); pl.href = 'privacy.html'; pl.textContent = 'Lees de privacyverklaring'; $('akkoordtxt').append(pl, '.');
 $('foot').textContent = CONFIG.bedrijf;
 
@@ -39,11 +39,22 @@ function beep(freq = 880, dur = .12, vol = .25) {
   const t = actx.currentTime; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + dur);
   o.start(t); o.stop(t + dur + .02);
 }
+// Rustig praten: langzaam, nooit een lopende zin afbreken (behalve met force),
+// minstens 3 s stilte tussen aanwijzingen en dezelfde aanwijzing pas na 9 s herhalen.
 function say(t, force) {
-  if (!sound || !('speechSynthesis' in window)) return;
-  const now = Date.now(); if (!force && say.last === t && now - say.at < 6000) return;
+  if (!sound || !('speechSynthesis' in window)) return Promise.resolve();
+  const now = Date.now();
+  if (!force) {
+    if (speechSynthesis.speaking || now - (say.end || 0) < 3000) return Promise.resolve();
+    if (say.last === t && now - say.at < 9000) return Promise.resolve();
+  }
   say.last = t; say.at = now;
-  speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = 'nl-NL'; u.rate = 1.05; speechSynthesis.speak(u);
+  speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = 'nl-NL'; u.rate = .85;
+  return new Promise(r => {
+    const done = () => { say.end = Date.now(); r(); };
+    u.onend = done; u.onerror = done; setTimeout(done, 1500 + t.length * 120);
+    speechSynthesis.speak(u);
+  });
 }
 
 // ---------- start ----------
@@ -79,7 +90,7 @@ const SPOKEN = {
 };
 
 let stream = null, facing = 'environment', live = null, loop = 0, wake = null, torch = null, torchOn = false;
-let phase = 'setup', counting = false, okSince = 0, levelSince = 0, lastBeep = 0, hasSensor = null;
+let phase = 'setup', counting = false, okSince = 0, armedAt = 0, levelSince = 0, lastBeep = 0, hasSensor = null;
 const tilt = { pitch: null, roll: null, at: 0 };
 
 async function openCam() {
@@ -229,12 +240,16 @@ function evaluate(a) {
   const problem = poseProblem(a, c), ok = !problem;
   evaluate.ok = ok;
   if (ok) msg('Goed zo, blijf zo staan.', true); else msg(problem);
+  // een aanwijzing pas uitspreken als hij 1,5 s blijft staan (niet tijdens het lopen),
+  // en niet in de eerste seconden na de start (dan loopt de klant nog naar zijn plek)
+  if (problem !== evaluate.prob) { evaluate.prob = problem; evaluate.probSince = Date.now(); }
+  const settled = Date.now() - evaluate.probSince > 1500 && Date.now() - armedAt > 6000;
   signal(ok ? 'good' : 'bad');
   if (torch) setTorch(ok ? (Math.floor(Date.now() / 400) % 2 === 0) : false);
   if (counting) return;
-  if (ok) { if (!okSince) okSince = Date.now(); if (Date.now() - okSince > 800) countdown(); }
+  if (ok) { if (!okSince) okSince = Date.now(); if (Date.now() - okSince > 1000) countdown(); }
   else {
-    okSince = 0; say(problem);
+    okSince = 0; if (settled) say(problem);
     if (Date.now() - lastBeep > 1500) { lastBeep = Date.now(); beep(440, .08, .15); }
   }
 }
@@ -256,16 +271,23 @@ addEventListener('devicemotion', e => {
   B.classList.toggle('good', good);
 });
 
+function stopCount() {
+  $('count').hidden = true; $('count').classList.remove('txt'); counting = false; okSince = 0;
+  if (phase === 'armed') say('Je bewoog. ' + (evaluate.prob || 'Ga weer goed staan.'), true);
+}
 async function countdown() {
   counting = true; const c = $('count');
-  say(cur() === 'side' || cur() === 'diag' ? 'Adem normaal uit en sta stil.' : 'Sta stil.', true);
-  await new Promise(r => setTimeout(r, 1400));
+  c.hidden = false; c.textContent = 'Blijf zo staan'; c.classList.add('txt');
+  beep(1320, .2);
+  const told = say(cur() === 'side' || cur() === 'diag' ? 'Goed zo. Blijf zo staan, en adem normaal uit.' : 'Goed zo. Blijf zo staan.', true);
+  await Promise.all([told, new Promise(r => setTimeout(r, 2000))]);
+  await new Promise(r => setTimeout(r, 600));
   for (const n of [3, 2, 1]) {
-    if (!counting || !evaluate.ok) { c.hidden = true; counting = false; okSince = 0; return; }
-    c.hidden = false; c.textContent = n; beep(880, .12); say(String(n), true);
+    if (!counting || !evaluate.ok) return stopCount();
+    c.hidden = false; c.classList.remove('txt'); c.textContent = n; beep(880, .12); say(String(n), true);
     await new Promise(r => setTimeout(r, 1000));
   }
-  if (!counting || !evaluate.ok) { c.hidden = true; counting = false; okSince = 0; return; }
+  if (!counting || !evaluate.ok) return stopCount();
   c.hidden = true; counting = false;
   beep(1320, .5, .3); say('Klik. Foto gemaakt. Je kunt naar de telefoon lopen.', true);
   capture();
@@ -273,7 +295,7 @@ async function countdown() {
 
 $('timer').addEventListener('click', () => {
   audio();
-  phase = 'armed'; okSince = 0; $('biglevel').hidden = true;
+  phase = 'armed'; okSince = 0; armedAt = Date.now(); $('biglevel').hidden = true;
   $('setuptxt').textContent = 'Zelfontspanner staat aan. Loop naar je plek.';
   say(SPOKEN[cur()], true);
 });

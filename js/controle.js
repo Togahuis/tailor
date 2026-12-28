@@ -2,7 +2,7 @@ import { CONFIG } from './config.js';
 import { VIEWS, ORDER, makeEditor, measures, renderResults, readPackage, buildPackage, scaleNote, manualMarker } from './core.js';
 
 const $ = id => document.getElementById(id);
-$('foot').textContent = CONFIG.bedrijf; $('term').textContent = CONFIG.bewaartermijn;
+$('foot').textContent = CONFIG.bedrijf;
 let S = null, cur = 'front';
 const editor = makeEditor($('editor'), () => update());
 
