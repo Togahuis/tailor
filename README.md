@@ -10,6 +10,7 @@ Web-app waarmee klanten met hun telefoon hun maten laten bepalen: schouderbreedt
 ## Hoe de maten berekend worden
 
 - Schaal per foto: lichaamslengte (kruin tot voetzool, uit het silhouet), het merkteken, of een A4-blad dat de klant zelf aanwijst.
+- Voorwaarden voor een goede meting (staan op de startpagina): strakke kleding, blote voeten of sokken, effen achtergrond met kleding die ervan afsteekt, licht van voren. De app zoekt de rand van het lichaam; bij weinig contrast of losse kleding worden borstbreedte en -diepte te groot en zijn kruin en voetzool minder zeker.
 - Lichaamslengte: opgegeven door de klant (met merkteken en hele lichaam in beeld ook gemeten, als controle).
 - Borstbeen tot grond: verticale afstand van de bovenkant van het borstbeen (kuiltje in de hals, paars punt) tot de voetzool, op de voorfoto. Alleen als de voeten in beeld zijn.
 - Schouderbreedte, armlengte (schouderpunt tot polsknobbel), bovenarm en onderarm: gemiddelde van voor- en rugfoto (dezelfde arm, namelijk de arm die het merkteken niet vasthoudt). Liggen de twee meer dan 2 cm uit elkaar (1,5 cm voor boven- en onderarm), dan verschijnt een waarschuwing.

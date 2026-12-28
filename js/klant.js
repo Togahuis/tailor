@@ -72,7 +72,7 @@ $('startform').addEventListener('submit', async e => {
 function tips(k) {
   const m = S.merk;
   return {
-    front: ['Recht voor de camera, voeten op heupbreedte.', 'Armen ontspannen omlaag, ongeveer een handbreedte van je lichaam.',
+    front: ['Recht voor de camera, voeten op heupbreedte. Effen muur achter je, kleding die ervan afsteekt.', 'Armen ontspannen omlaag, ongeveer een handbreedte van je lichaam.',
       m ? 'Merkteken: pak het met één hand aan de greepstrook bovenaan en laat het naast je dij hangen, bedrukte kant naar de camera. De andere arm wordt gemeten.' : 'Kijk recht vooruit, schouders ontspannen.'],
     back: ['Rug naar de camera, voeten op heupbreedte, haar uit je nek.', 'Armen ontspannen omlaag, ongeveer een handbreedte van je lichaam.',
       m ? 'Merkteken: met één hand naast je dij laten hangen, bedrukte kant naar de camera.' : 'Schouders ontspannen.'],
