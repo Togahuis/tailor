@@ -2,7 +2,7 @@
 import { detectMarker, MARKER_CM } from './marker.js';
 
 export const VIEWS = {
-  front: { naam: 'Voorkant', pts: ['sl', 'sr', 'el', 'wr', 'cl', 'cr'] },
+  front: { naam: 'Voorkant', pts: ['bb', 'h2', 'sl', 'sr', 'el', 'wr', 'cl', 'cr'] },
   back:  { naam: 'Rugzijde', pts: ['nk', 'sl', 'sr', 'el', 'wr', 'ul', 'ur'] },
   side:  { naam: 'Zijkant', pts: ['cf', 'cb'] },
   diag:  { naam: 'Schuin voor', pts: ['dl', 'dr'], optioneel: true }
@@ -10,12 +10,12 @@ export const VIEWS = {
 export const ORDER = ['front', 'back', 'side', 'diag'];
 export const SCALE_PTS = { height: ['h1', 'h2'], obj: ['o1', 'o2'], marker: [] };
 
-const C = { tape: '#f5c400', red: '#e0313b', blue: '#2f7bff', grey: '#9a9a9a', green: '#1faa59' };
+const C = { tape: '#f5c400', red: '#e0313b', blue: '#2f7bff', grey: '#9a9a9a', green: '#1faa59', violet: '#9b4dff' };
 export const DEFS = {
-  h1: { n: 'Kruin', c: C.tape }, h2: { n: 'Voetzool', c: C.tape },
+  h1: { n: 'Kruin', c: C.tape }, h2: { n: 'Voetzool / grond', c: C.tape }, bb: { n: 'Borstbeen', c: C.violet },
   o1: { n: 'A4 hoek', c: C.tape }, o2: { n: 'A4 hoek', c: C.tape },
   sl: { n: 'Schouder', c: C.red }, sr: { n: 'Schouder', c: C.red },
-  el: { n: 'Elleboog', c: C.red }, wr: { n: 'Pols', c: C.red }, nk: { n: 'Nekwervel', c: C.red },
+  el: { n: 'Elleboog', c: C.red }, wr: { n: 'Polsknobbel', c: C.red }, nk: { n: 'Nekwervel', c: C.red },
   cl: { n: 'Borst links', c: C.blue }, cr: { n: 'Borst rechts', c: C.blue },
   ul: { n: 'Rug links', c: C.blue }, ur: { n: 'Rug rechts', c: C.blue },
   cf: { n: 'Borst voor', c: C.blue }, cb: { n: 'Rug', c: C.blue },
@@ -31,11 +31,11 @@ export const fmt = (x, d = 1) => (isFinite(x) ? x.toFixed(d).replace('.', ',') :
 export function newView(key, W, H) {
   const p = (x, y) => ({ x: x * W, y: y * H });
   const all = {
-    nk: p(.5, .2), sl: p(.39, .22), sr: p(.61, .22), el: p(.75, .32), wr: p(.86, .4),
+    bb: p(.5, .22), nk: p(.5, .2), sl: p(.39, .22), sr: p(.61, .22), el: p(.75, .32), wr: p(.86, .4),
     cl: p(.4, .3), cr: p(.6, .3), ul: p(.4, .3), ur: p(.6, .3), cf: p(.44, .3), cb: p(.56, .3), dl: p(.42, .3), dr: p(.58, .3)
   };
   const P = { h1: p(.5, .04), h2: p(.5, .96), o1: p(.42, .45), o2: p(.58, .45) };
-  for (const k of VIEWS[key].pts) P[k] = all[k];
+  for (const k of VIEWS[key].pts) if (all[k]) P[k] = all[k];
   return { key, W, H, method: 'height', P, marker: null, lm: null, face: { on: key !== 'back', cx: W / 2, cy: H * .1, rx: W * .05, ry: W * .065, size: 1 }, base: null };
 }
 
@@ -100,8 +100,12 @@ export function measures(views, known) {
     chest = Math.PI * (a + b) * (1 + 3 * h / (10 + Math.sqrt(4 - 3 * h))); methode = S ? 'ellips' : 'geschat';
   }
   const sleeve = B ? dist(B.P.nk, k.sh) * k.s + use.arm : NaN;
+  // borstbeen tot grond: verticaal, alleen als de voeten in beeld zijn
+  const feet = F && F.heightOk && F.P.bb && F.P.h2;
+  const bbGrond = feet ? Math.abs(F.P.h2.y - F.P.bb.y) * f.s : NaN;
+  const lengteMerk = F && F.heightOk && F.marker ? Math.abs(F.P.h1.y - F.P.h2.y) * scaleBy(F, 'marker', known) : NaN;
   return {
-    f, k, use,
+    f, k, use, lengte: known.height, lengteMerk, borstbeenGrond: bbGrond,
     schouderbreedte: use ? use.shoulder : NaN,
     armlengte: use ? use.arm : NaN, bovenarm: use ? use.upper : NaN, onderarm: use ? use.fore : NaN,
     mouwNek: sleeve, mouwNaad: use ? use.arm + 2 : NaN,
@@ -125,9 +129,11 @@ function both(m, key, what, limit = 2) {
 }
 export function resultRows(m) {
   const rows = [
+    ['Lichaamslengte', m.lengte, 'opgegeven door de klant' + (isFinite(m.lengteMerk) ? '; volgens merkteken ' + fmt(m.lengteMerk) : ''), true],
+    ['Borstbeen tot grond', m.borstbeenGrond, isFinite(m.borstbeenGrond) ? 'bovenkant borstbeen (kuiltje in de hals) tot de grond, voorfoto' : 'niet te meten: voeten niet in beeld op de voorfoto', true],
+    ['Schouderbreedte', m.schouderbreedte, both(m, 'shoulder', 'botpunt tot botpunt'), true],
+    ['Armlengte', m.armlengte, both(m, 'arm', 'schouderpunt tot polsknobbel'), true],
     ['Borstomvang', m.borstomvang, METHODE[m.methode], true],
-    ['Schouderbreedte', m.schouderbreedte, both(m, 'shoulder', 'botpunt tot botpunt')],
-    ['Armlengte', m.armlengte, both(m, 'arm', 'schouderpunt tot pols')],
     ['Mouwlengte vanaf nek', m.mouwNek, 'nekwervel over schouder tot pols'],
     ['Mouwlengte vanaf naad', m.mouwNaad, 'schoudernaad tot manchet'],
     ['Bovenarm', m.bovenarm, both(m, 'upper', 'schouder tot elleboog', 1.5)],
@@ -277,7 +283,8 @@ export async function autoPlace(v, opts = {}) {
       P.sl = { x: P.sl.x + (oL.x - P.sl.x) * .5, y: P.sl.y }; P.sr = { x: P.sr.x + (oR.x - P.sr.x) * .5, y: P.sr.y };
       e1 = edge(shM.x, chestY, Math.sign(p(11).x - shM.x)); e2 = edge(shM.x, chestY, Math.sign(p(12).x - shM.x));
     } else { const d = (P.sr.x - P.sl.x) * .45; e1 = { x: shM.x - d, y: chestY }; e2 = { x: shM.x + d, y: chestY }; }
-    if (key === 'front') { P.cl = e1; P.cr = e2; } else { P.ul = e1; P.ur = e2; P.nk = { x: shM.x, y: shM.y - dist(P.sl, P.sr) * .14 }; }
+    // bovenkant borstbeen (kuiltje in de hals): midden tussen de schoudergewrichten, iets erboven
+    if (key === 'front') { P.cl = e1; P.cr = e2; P.bb = { x: shM.x, y: shM.y - dist(p(11), p(12)) * .04 }; } else { P.ul = e1; P.ur = e2; P.nk = { x: shM.x, y: shM.y - dist(P.sl, P.sr) * .14 }; }
   } else {
     const cx = (shM.x + hipM.x) / 2;
     const [k1, k2] = key === 'side' ? ['cf', 'cb'] : ['dl', 'dr'];
@@ -325,7 +332,7 @@ export function makeEditor(root, onChange) {
   let v = null, sel = null, drag = null, known = null, url = null;
 
   const MK = ['m_x', 'm_a1', 'm_b1', 'm_a2', 'm_b2'];
-  function keys() { return [...(v.method === 'marker' && v.marker ? MK : SCALE_PTS[v.method]), ...VIEWS[v.key].pts, ...(v.face.on ? ['gz'] : [])]; }
+  function keys() { return [...new Set([...(v.method === 'marker' && v.marker ? MK : SCALE_PTS[v.method]), ...VIEWS[v.key].pts, ...(v.face.on ? ['gz'] : [])])]; }
   function setView(view, k) { v = view; known = k; sel = keys()[0]; refreshPhoto(); render(); }
   function refreshPhoto() {
     if (!v) return;
@@ -372,6 +379,11 @@ export function makeEditor(root, onChange) {
       const M = v.marker.pts, col = v.method === 'marker' ? C.tape : C.green;
       for (const sq of [[M.x, M.a1, M.oa, M.a2], [M.x, M.b1, M.ob, M.b2]]) g += `<polygon points="${sq.map(q => q.x + ',' + q.y).join(' ')}" fill="none" stroke="${col}" stroke-width="${sw * .6}"/>`;
       g += L(M.a1, M.b1, col, ''); g += L(M.a2, M.b2, col, 'merkteken ' + fmt(known.marker || MARKER_CM, 2) + ' cm');
+    }
+    if (v.key === 'front' && P.bb) {
+      const gnd = { x: P.bb.x, y: P.h2.y };
+      g += L(P.bb, gnd, C.violet, 'borstbeen–grond ' + (v.heightOk ? fmt(Math.abs(P.h2.y - P.bb.y) * s) : '–'), true);
+      if (v.method !== 'height') g += `<line x1="${P.h2.x - r * 3}" y1="${P.h2.y}" x2="${P.h2.x + r * 3}" y2="${P.h2.y}" stroke="${C.tape}" stroke-width="${sw}"/>`;
     }
     if (v.key === 'front' || v.key === 'back') {
       const sh = dist(P.el, P.sl) < dist(P.el, P.sr) ? P.sl : P.sr;
@@ -475,6 +487,7 @@ function drawSheet(views, photos, m, known, meta) {
       const sh = dist(P.el, P.sl) < dist(P.el, P.sr) ? P.sl : P.sr;
       line(P.sl, P.sr, C.red); line(sh, P.el, C.red); line(P.el, P.wr, C.red);
       if (k === 'back') line(P.nk, sh, C.red);
+      if (k === 'front' && P.bb && v.heightOk) line(P.bb, { x: P.bb.x, y: P.h2.y }, C.violet);
       k === 'front' ? line(P.cl, P.cr, C.blue) : line(P.ul, P.ur, C.blue);
     } else if (k === 'side') line(P.cf, P.cb, C.blue); else line(P.dl, P.dr, C.blue);
     x.fillStyle = '#000'; x.font = '600 20px Inter, Arial, sans-serif';
