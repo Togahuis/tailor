@@ -40,6 +40,14 @@ def figure(cx, top, mode):
     c.setStrokeColorRGB(0, 0, 0); c.setLineWidth(1.3); c.setLineCap(1); c.setFillColorRGB(0, 0, 0)
     c.circle(X(0), Y(12), 12 * s * mm, stroke=1, fill=0)
     c.line(X(0), Y(24), X(0), Y(95))
+    if mode == 'diag':
+        # halve kwartslag gedraaid: verste arm lijkt korter; armen horizontaal, geen merkteken
+        c.line(X(0), Y(95), X(-12), Y(150)); c.line(X(0), Y(95), X(8), Y(150))
+        c.line(X(0), Y(30), X(-40), Y(31)); c.line(X(0), Y(30), X(26), Y(31))
+        c.setDash(2, 2); c.setLineWidth(.6); c.ellipse(X(-22), Y(158), X(22), Y(146), stroke=1, fill=0)
+        c.line(X(-2), Y(152), X(14), Y(147)); c.setDash(); c.setLineWidth(1.3)
+        c.setFont('Helvetica', 7); c.drawString(X(26), Y(155), '45°')
+        return
     if mode == 'side':
         c.line(X(0), Y(95), X(-4), Y(150)); c.line(X(0), Y(95), X(4), Y(150))
         c.line(X(0), Y(30), X(2), Y(62)); c.line(X(2), Y(62), X(30), Y(70))
@@ -51,14 +59,15 @@ def figure(cx, top, mode):
         c.line(X(0), Y(30), X(18), Y(86))
         c.rect(X(12), Y(116), 22 * s * mm, 30 * s * mm, stroke=1, fill=0)
         c.rect(X(12), Y(101), 11 * s * mm, 15 * s * mm, stroke=0, fill=1); c.rect(X(23), Y(116), 11 * s * mm, 15 * s * mm, stroke=0, fill=1)
-labels = [('front', 'Voorkant', 'In één hand, naast je dij laten hangen.', 'Armen een handbreedte van je lichaam.'),
-          ('back', 'Rugzijde', 'Zoals bij de voorkant, met je rug', 'naar de camera.'),
-          ('side', 'Zijkant', 'Met beide handen vóór je, in het midden,', 'op de kant; ellebogen tegen je zij.')]
+labels = [('front', 'Voorkant', 'In één hand naast je dij.', 'Armen een handbreedte los.'),
+          ('back', 'Rugzijde', 'Zoals de voorkant, met je', 'rug naar de camera.'),
+          ('side', 'Zijkant', 'Beide handen vóór je, op de', 'kant; ellebogen tegen je zij.'),
+          ('diag', 'Schuin (optioneel)', 'Halve kwartslag gedraaid,', 'armen horizontaal, geen merkteken.')]
 for i, (m, t, l1, l2) in enumerate(labels):
-    cx = 38 + i * 67
+    cx = 30 + i * 49
     figure(cx, py + 4, m)
     c.setFillColorRGB(0, 0, 0); c.setFont('Helvetica-Bold', 10); c.drawCentredString(cx * mm, T(py + 49), t)
-    c.setFont('Helvetica', 8); c.drawCentredString(cx * mm, T(py + 54), l1); c.drawCentredString(cx * mm, T(py + 58), l2)
+    c.setFont('Helvetica', 7.5); c.drawCentredString(cx * mm, T(py + 54), l1); c.drawCentredString(cx * mm, T(py + 58), l2)
 c.setFont('Helvetica', 8); c.setFillColorRGB(.35, .35, .35)
-c.drawCentredString(W / 2, T(py + 65), 'Altijd de bedrukte kant recht naar de camera. Schuin van voren (optionele vierde foto): armen horizontaal, geen merkteken nodig.')
+c.drawCentredString(W / 2, T(py + 65), 'Altijd de bedrukte kant recht naar de camera. De schuine foto mag je overslaan; hij maakt de borstomvang nauwkeuriger.')
 c.showPage(); c.save()
