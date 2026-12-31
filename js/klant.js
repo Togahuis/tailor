@@ -72,9 +72,9 @@ $('startform').addEventListener('submit', async e => {
 function tips(k) {
   const m = S.merk;
   return {
-    front: ['Recht voor de camera, voeten op heupbreedte. Effen muur achter je, kleding die ervan afsteekt.', 'Armen ontspannen omlaag, ongeveer een handbreedte van je lichaam.',
+    front: ['Recht voor de camera, voeten op heupbreedte. Effen muur achter je, kleding die ervan afsteekt.', 'Kijk recht in de camera, kin horizontaal (niet omlaag kijken). Zo is je hals goed te zien.', 'Armen ontspannen omlaag, ongeveer een handbreedte van je lichaam.',
       m ? 'Merkteken: pak het met één hand aan de greepstrook bovenaan en laat het naast je dij hangen, bedrukte kant naar de camera. De andere arm wordt gemeten.' : 'Kijk recht vooruit, schouders ontspannen.'],
-    back: ['Rug naar de camera, voeten op heupbreedte, haar uit je nek.', 'Armen ontspannen omlaag, ongeveer een handbreedte van je lichaam.',
+    back: ['Rug naar de camera, voeten op heupbreedte, haar uit je nek. Kijk recht vooruit, hoofd niet buigen.', 'Armen ontspannen omlaag, ongeveer een handbreedte van je lichaam.',
       m ? 'Merkteken: met één hand naast je dij laten hangen, bedrukte kant naar de camera.' : 'Schouders ontspannen.'],
     side: ['Draai een kwartslag: je zij naar de camera.', 'Bovenarmen langs je lichaam, ellebogen tegen je zij.',
       m ? 'Merkteken: houd het met beide handen op heuphoogte vóór je, precies in het midden, op de kant zodat de bedrukte kant naar de camera wijst.' : 'Armen ontspannen naar beneden.',
@@ -83,7 +83,7 @@ function tips(k) {
   }[k];
 }
 const SPOKEN = {
-  front: 'Ga recht voor de camera staan. Armen ontspannen omlaag, een handbreedte van je lichaam.',
+  front: 'Ga recht voor de camera staan en kijk in de camera. Armen ontspannen omlaag, een handbreedte van je lichaam.',
   back: 'Ga met je rug naar de camera staan. Armen ontspannen omlaag, een handbreedte van je lichaam.',
   side: 'Draai een kwartslag, ellebogen tegen je zij.',
   diag: 'Draai een halve kwartslag vanaf de voorkant en strek je armen horizontaal opzij. Schouders laag.'
@@ -96,9 +96,9 @@ const tilt = { pitch: null, roll: null, at: 0 };
 async function openCam() {
   const k = cur();
   show('s-cam'); steps();
-  $('camtitle').textContent = `Foto ${S.idx + 1} van ${ORDER.length}: ${VIEWS[k].naam}` + (VIEWS[k].optioneel ? ' (optioneel)' : '');
+  $('camtitle').textContent = `Foto ${S.idx + 1} van ${ORDER.length}: ${VIEWS[k].naam}` + (CONFIG.verplicht.includes(k) ? '' : ' (optioneel)');
   $('camtips').innerHTML = ''; for (const t of tips(k)) { const li = document.createElement('li'); li.textContent = t; $('camtips').append(li); }
-  $('skip').hidden = k === 'front';
+  $('skip').hidden = CONFIG.verplicht.includes(k);
   toSetup();
   await startStream();
   loadLive();
@@ -178,6 +178,18 @@ function poseProblem(a, c) {
   if ((Y(27) - headTop) < c.height * .55) return 'Kom iets dichterbij, je bent erg klein in beeld.';
   if (Math.abs((X(11) + X(12)) / 2 - c.width / 2) > c.width * .18) return 'Ga meer in het midden van het beeld staan.';
   const ratio = sw / torso;
+  // hoofd recht vooruit (voorfoto): neus midden tussen de oren, ogen horizontaal, kin niet omlaag of omhoog
+  const headProblem = () => {
+    const ed = Math.abs(X(7) - X(8)); if (ed < sw * .15 || vis(7) < .5 || vis(8) < .5) return null;
+    const emx = (X(7) + X(8)) / 2, emy = (Y(7) + Y(8)) / 2;
+    if (Math.abs(X(0) - emx) / ed > .18) return 'Kijk recht in de camera, draai je hoofd niet.';
+    const roll = Math.abs(Math.atan2(Y(2) - Y(5), X(2) - X(5)) * 180 / Math.PI);
+    if (Math.min(roll, 180 - roll) > 10) return 'Houd je hoofd recht, niet scheef.';
+    const pitch = (Y(0) - emy) / ed;
+    if (pitch > .55) return 'Kin iets omhoog, kijk recht vooruit.';
+    if (pitch < -.1) return 'Kin iets omlaag, kijk recht vooruit.';
+    return null;
+  };
   const armsAway = () => {
     // pols t.o.v. heupgewricht: handbreedte opening ≈ 0,3–0,9 × schouderbreedte
     const near = i => Math.min(Math.abs(X(i) - X(23)), Math.abs(X(i) - X(24)));
@@ -187,6 +199,7 @@ function poseProblem(a, c) {
   };
   if (k === 'front' || k === 'back') {
     if (ratio < .45) return k === 'front' ? 'Draai je recht naar de camera.' : 'Draai je rug recht naar de camera.';
+    if (k === 'front') { const h = headProblem(); if (h) return h; }
     return armsAway();
   }
   if (k === 'side') {
