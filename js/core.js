@@ -235,7 +235,17 @@ export async function landmarker(kind, progress) {
 export async function autoPlace(v, opts = {}) {
   // merkteken eerst, zodat we weten welke hand het vasthoudt
   v.markerTried = true;
-  try { v.marker = detectMarker(v.base); } catch (e) { console.error(e); v.marker = null; }
+  try {
+    // grote foto's: merkteken zoeken op een kopie van max 2000 px (sneller, minder geheugen), dan terugschalen
+    const f = Math.min(1, 2000 / Math.max(v.W, v.H));
+    let src = v.base;
+    if (f < 1) { src = document.createElement('canvas'); src.width = Math.round(v.W * f); src.height = Math.round(v.H * f); src.getContext('2d').drawImage(v.base, 0, 0, src.width, src.height); }
+    v.marker = detectMarker(src);
+    if (v.marker && f < 1) {
+      for (const k in v.marker.pts) v.marker.pts[k] = { x: v.marker.pts[k].x / f, y: v.marker.pts[k].y / f };
+      v.marker.axes = v.marker.axes.map(a => a / f); if (v.marker.cmPerPx) v.marker.cmPerPx *= f;
+    }
+  } catch (e) { console.error(e); v.marker = null; }
 
   const l = await landmarker('still', opts.progress);
   const r = l.detect(v.base);
@@ -243,7 +253,7 @@ export async function autoPlace(v, opts = {}) {
   const mk = r.segmentationMasks && r.segmentationMasks[0];
   let mask = null, mw = 0, mh = 0;
   if (mk) { mask = mk.getAsFloat32Array().slice(); mw = mk.width; mh = mk.height; mk.close(); }
-  if (!a) { if (v.marker) v.method = 'marker'; return { ok: false }; }
+  if (!a) { if (v.marker) v.method = 'marker'; if (Math.max(v.W, v.H) > CROP_MAX) cropView(v, 0, 0, v.W, v.H); return { ok: false }; }
   const W = v.W, H = v.H, P = v.P, key = v.key;
   const p = i => ({ x: a[i].x * W, y: a[i].y * H }), vis = i => a[i].visibility ?? 1;
   const on = (x, y) => { const mx = Math.round(x / W * (mw - 1)), my = Math.round(y / H * (mh - 1)); return mx >= 0 && my >= 0 && mx < mw && my < mh && mask[my * mw + mx] > .5; };
@@ -306,7 +316,38 @@ export async function autoPlace(v, opts = {}) {
   F.ry = F.rx * 1.3;
   F.on = key !== 'back';
 
+  // Uitsnijden rond de persoon (en het merkteken): minder omgeving in beeld, en de persoon houdt
+  // de volle resolutie van de camera in plaats van verkleind te worden tot 2000 px.
+  const xs = [], ys = [top, bot];
+  for (let i = 0; i < 33; i++) if (vis(i) > .3) { xs.push(p(i).x); ys.push(p(i).y); }
+  if (v.marker) for (const q of Object.values(v.marker.pts)) { xs.push(q.x); ys.push(q.y); }
+  for (const k of VIEWS[key].pts) if (P[k]) { xs.push(P[k].x); ys.push(P[k].y); }
+  const m = Math.max(v.lm.torso * .3, W * .02);
+  const bx0 = Math.max(0, Math.min(...xs) - m), bx1 = Math.min(W, Math.max(...xs) + m);
+  const by0 = Math.max(0, Math.min(...ys) - m * .6), by1 = Math.min(H, Math.max(...ys) + m * .6);
+  if (!opts.noCrop && isFinite(bx0) && (bx1 - bx0) * (by1 - by0) < W * H * .85) cropView(v, bx0, by0, bx1, by1, CROP_MAX);
+  else if (Math.max(W, H) > CROP_MAX) cropView(v, 0, 0, W, H);
+
   return { ok: true, fullBody };
+}
+
+const CROP_MAX = 2000;
+// Snijdt v.base bij tot het kader en verkleint tot max px; verschuift alle punten mee.
+export function cropView(v, x0, y0, x1, y1, max = CROP_MAX) {
+  x0 = Math.floor(x0); y0 = Math.floor(y0);
+  const w = Math.ceil(x1 - x0), h = Math.ceil(y1 - y0), f = Math.min(1, max / Math.max(w, h));
+  const c = document.createElement('canvas'); c.width = Math.round(w * f); c.height = Math.round(h * f);
+  c.getContext('2d').drawImage(v.base, x0, y0, w, h, 0, 0, c.width, c.height);
+  const t = q => ({ x: (q.x - x0) * f, y: (q.y - y0) * f });
+  for (const k in v.P) v.P[k] = t(v.P[k]);
+  if (v.marker) {
+    for (const k in v.marker.pts) v.marker.pts[k] = t(v.marker.pts[k]);
+    v.marker.axes = v.marker.axes.map(a => a * f);
+    if (v.marker.cmPerPx) v.marker.cmPerPx /= f;
+  }
+  const F = v.face, fc = t({ x: F.cx, y: F.cy }); F.cx = fc.x; F.cy = fc.y; F.rx *= f; F.ry *= f;
+  if (v.lm) { v.lm.shY = (v.lm.shY - y0) * f; v.lm.hipY = (v.lm.hipY - y0) * f; v.lm.sw *= f; v.lm.torso *= f; }
+  v.base = c; v.W = c.width; v.H = c.height;
 }
 
 // Hoogte van de borstlijn op een foto, als fractie tussen schouders en heupen.

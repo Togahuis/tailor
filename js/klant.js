@@ -1,5 +1,5 @@
 import { CONFIG } from './config.js';
-import { VIEWS, ORDER, newView, toBase, autoPlace, makeEditor, measures, renderResults, buildPackage, landmarker, scaleNote, chestFrac, chestAboveHip } from './core.js';
+import { VIEWS, ORDER, newView, toBase, autoPlace, makeEditor, measures, renderResults, buildPackage, landmarker, scaleNote, chestFrac, chestAboveHip, cropView } from './core.js';
 
 const $ = id => document.getElementById(id);
 const screens = ['s-start', 's-cam', 's-edit', 's-send'];
@@ -114,7 +114,7 @@ function toSetup(reason) {
 async function startStream() {
   stopStream();
   try {
-    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: 1920 }, height: { ideal: 1920 } }, audio: false });
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: 2560 }, height: { ideal: 2560 } }, audio: false });
     const v = $('video'); v.srcObject = stream; await v.play();
     v.classList.toggle('mirror', facing === 'user'); $('skel').classList.toggle('mirror', facing === 'user');
     document.body.classList.toggle('selfie', facing === 'user');
@@ -176,7 +176,8 @@ function poseProblem(a, c) {
   const sw = Math.abs(X(11) - X(12)), torso = Math.abs((Y(23) + Y(24)) / 2 - (Y(11) + Y(12)) / 2) || 1;
   const headTop = Y(0) - torso * .55;
   if (!(inF(27) && inF(28) && vis(27) > .5 && vis(28) > .5) || headTop < c.height * .01) return 'Je staat niet helemaal in beeld. Ga verder naar achteren.';
-  if ((Y(27) - headTop) < c.height * .55) return 'Kom iets dichterbij, je bent erg klein in beeld.';
+  if (c.width > c.height * 1.1 && matchMedia('(pointer: coarse)').matches) return 'Zet de telefoon rechtop, niet dwars.';
+  if ((Y(27) - headTop) < c.height * .62) return 'Kom iets dichterbij, je bent klein in beeld.';
   if (Math.abs((X(11) + X(12)) / 2 - c.width / 2) > c.width * .18) return 'Ga meer in het midden van het beeld staan.';
   const ratio = sw / torso;
   // hoofd recht vooruit (voorfoto): neus midden tussen de oren, ogen horizontaal, kin niet omlaag of omhoog
@@ -323,11 +324,11 @@ $('shoot').addEventListener('click', () => capture());
 $('flip').addEventListener('click', () => { facing = facing === 'user' ? 'environment' : 'user'; startStream(); });
 $('sound').addEventListener('click', e => { sound = !sound; e.target.textContent = sound ? 'Geluid aan' : 'Geluid uit'; e.target.setAttribute('aria-pressed', sound); if (sound) audio(); });
 $('skip').addEventListener('click', () => { stopStream(); S.views[cur()] = null; nextView(); });
-$('pick').addEventListener('change', async e => { const f = e.target.files[0]; e.target.value = ''; if (f) { stopStream(); await useBase(await toBase(f)); } });
+$('pick').addEventListener('change', async e => { const f = e.target.files[0]; e.target.value = ''; if (f) { stopStream(); await useBase(await toBase(f, 4000)); } });
 
 async function capture() {
   const v = $('video'); if (!stream || !v.videoWidth) return;
-  const base = await toBase(v);
+  const base = await toBase(v, 4000);
   stopStream(); phase = 'setup';
   await useBase(base);
 }
@@ -363,6 +364,7 @@ async function useBase(base) {
     console.error(e);
     $('editstatus').textContent = 'Automatisch zoeken lukt niet op dit toestel. Zet de punten zelf op de juiste plek.';
   }
+  if (Math.max(v.W, v.H) > 2000) cropView(v, 0, 0, v.W, v.H);
   editor.setView(v, S.known); syncControls(); update();
 }
 
