@@ -100,6 +100,8 @@ async function openCam() {
   $('camtips').innerHTML = ''; for (const t of tips(k)) { const li = document.createElement('li'); li.textContent = t; $('camtips').append(li); }
   $('skip').hidden = CONFIG.verplicht.includes(k);
   toSetup();
+  // camerabeeld met de startknop helemaal in beeld, zonder te hoeven scrollen
+  requestAnimationFrame(() => $('cam').scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
   await startStream();
   loadLive();
 }
@@ -315,7 +317,9 @@ async function countdown() {
 }
 
 $('timer').addEventListener('click', () => {
+  if (phase === 'armed') { counting = false; $('count').hidden = true; toSetup('Zelfontspanner gestopt. Tik opnieuw op Start als je klaar bent.'); if (hasSensor === false) $('timer').disabled = false; return; }
   audio();
+  $('timer').textContent = 'Stop zelfontspanner';
   phase = 'armed'; okSince = 0; armedAt = Date.now(); $('biglevel').hidden = true;
   $('setuptxt').textContent = 'Zelfontspanner staat aan. Loop naar je plek.';
   say(SPOKEN[cur()], true);
