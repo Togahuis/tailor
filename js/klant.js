@@ -119,7 +119,8 @@ async function startStream() {
     v.classList.toggle('mirror', facing === 'user'); $('skel').classList.toggle('mirror', facing === 'user');
     document.body.classList.toggle('selfie', facing === 'user');
     const set = () => { if (v.videoWidth) { $('cam').style.aspectRatio = v.videoWidth + '/' + v.videoHeight; $('cam').style.maxWidth = `calc(72vh * ${v.videoWidth / v.videoHeight})`; $('skel').width = v.videoWidth; $('skel').height = v.videoHeight; } };
-    v.onloadedmetadata = set; set();
+    // telefoons geven na het draaien vaak andere afmetingen door: dan opnieuw instellen
+    v.onloadedmetadata = set; v.onresize = set; set();
     const tr = stream.getVideoTracks()[0];
     torch = tr.getCapabilities && tr.getCapabilities().torch ? tr : null;
     try { wake = await navigator.wakeLock?.request('screen'); } catch {}
@@ -224,7 +225,13 @@ function poseProblem(a, c) {
 }
 
 function evaluate(a) {
-  const c = $('skel'), x = c.getContext('2d'); x.clearRect(0, 0, c.width, c.height);
+  const c = $('skel'), vid = $('video');
+  // skelet-vlak altijd even groot als het camerabeeld, anders staat het skelet naast de persoon
+  if (vid.videoWidth && (c.width !== vid.videoWidth || c.height !== vid.videoHeight)) {
+    c.width = vid.videoWidth; c.height = vid.videoHeight;
+    $('cam').style.aspectRatio = vid.videoWidth + '/' + vid.videoHeight; $('cam').style.maxWidth = `calc(72vh * ${vid.videoWidth / vid.videoHeight})`;
+  }
+  const x = c.getContext('2d'); x.clearRect(0, 0, c.width, c.height);
   if (a) {
     const pairs = [[11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 24], [23, 24], [23, 25], [25, 27], [24, 26], [26, 28]];
     x.lineWidth = Math.max(3, c.width / 200); x.strokeStyle = 'rgba(245,196,0,.9)';
