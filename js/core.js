@@ -333,7 +333,16 @@ export async function autoPlace(v, opts = {}) {
     if (mask) {
       const oL = edge(P.sl.x, P.sl.y, Math.sign(P.sl.x - shM.x)), oR = edge(P.sr.x, P.sr.y, Math.sign(P.sr.x - shM.x));
       P.sl = { x: P.sl.x + (oL.x - P.sl.x) * .5, y: P.sl.y }; P.sr = { x: P.sr.x + (oR.x - P.sr.x) * .5, y: P.sr.y };
-      e1 = edge(shM.x, chestY, Math.sign(p(11).x - shM.x)); e2 = edge(shM.x, chestY, Math.sign(p(12).x - shM.x));
+      // Borstrand: naar buiten lopen tot de achtergrond. Hangt de bovenarm tegen het lichaam, dan loopt het silhouet
+      // door tot de buitenkant van de arm. Daarom stoppen vóór de arm: de lijn schouder→elleboog op borsthoogte,
+      // min een halve armdikte (ongeveer 14% van de afstand tussen de schoudergewrichten).
+      const sj = dist(p(11), p(12)), armX = (s, e) => { const a = p(s), b = p(e), t = (chestY - a.y) / ((b.y - a.y) || 1); return a.x + (b.x - a.x) * Math.max(0, Math.min(1, t)); };
+      const torsoEdge = (s, e) => {
+        const dir = Math.sign(p(s).x - shM.x) || 1, lim = armX(s, e) - dir * sj * .14, r = edge(shM.x, chestY, dir);
+        return (r.x - lim) * dir > 0 ? { x: lim, y: chestY, arm: true } : r;
+      };
+      e1 = torsoEdge(11, 13); e2 = torsoEdge(12, 14);
+      v.armTouch = !!(e1.arm || e2.arm); delete e1.arm; delete e2.arm;
     } else { const d = (P.sr.x - P.sl.x) * .45; e1 = { x: shM.x - d, y: chestY }; e2 = { x: shM.x + d, y: chestY }; }
     // bovenkant borstbeen (kuiltje in de hals): midden tussen de schoudergewrichten, iets erboven
     if (key === 'front') { P.cl = e1; P.cr = e2; P.bb = { x: shM.x, y: shM.y - dist(p(11), p(12)) * .04 }; } else { P.ul = e1; P.ur = e2; P.nk = { x: shM.x, y: shM.y - dist(P.sl, P.sr) * .14 }; }

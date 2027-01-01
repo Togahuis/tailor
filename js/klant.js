@@ -408,8 +408,8 @@ const MHELP = {
   obj: 'Zet de gele punten op twee hoeken van een A4-blad, langs de kant die je hieronder kiest.'
 };
 const CHECK = {
-  front: 'Controleer de rode schouderpunten (uiterste botpunt van de schouder), elleboog en pols, en de blauwe punten op het volste deel van de borst.',
-  back: 'Controleer de schouderpunten, de nekwervel (het uitstekende botje onderaan je nek) en de blauwe punten (zijkanten van de rug, op dezelfde hoogte als op de voorfoto).',
+  front: 'Controleer de rode schouderpunten (uiterste botpunt van de schouder), elleboog en pols, en de blauwe punten op de zijkant van de borst, net onder de oksel: op het lichaam, niet op de arm.',
+  back: 'Controleer de schouderpunten, de nekwervel (het uitstekende botje onderaan je nek) en de blauwe punten op de zijkanten van de rug (op dezelfde hoogte als op de voorfoto): op het lichaam, niet op de arm.',
   side: 'Controleer de blauwe punten: voorkant van de borst en de rug, op dezelfde hoogte als op de voorfoto.',
   diag: 'Controleer de blauwe punten: de twee buitenkanten van de borst, op dezelfde hoogte als op de voorfoto.'
 };
@@ -428,7 +428,7 @@ async function useBase(base, fromCam) {
     const r = await autoPlace(v, { chestFrac: k === 'front' ? null : S.chestFrac, chestAboveHipCm: S.chestAboveHipCm, known: S.known, progress: f => { $('editstatus').textContent = `Herkenning laden… ${Math.round(f * 100)}%`; } });
     if (k === 'front' && v.lm) { S.refRatio = v.lm.sw / v.lm.torso; S.frontYaw = v.lm.yaw; S.earRef = v.lm.ear; }
     if (!r.ok) $('editstatus').textContent = 'Ik kon je niet herkennen. Zet de punten zelf op de juiste plek.';
-    else $('editstatus').textContent = CHECK[k] + (!r.fullBody ? ' Je staat niet helemaal in beeld, dus lichaamslengte werkt niet als schaal' + (v.marker ? '; het merkteken wordt gebruikt.' : ': zet de gele punten op de hoeken van een A4-blad.') : '');
+    else $('editstatus').textContent = CHECK[k] + (v.armTouch ? ' Je arm raakt je lichaam op borsthoogte: kijk extra goed of de blauwe punten op de rand van je lichaam staan.' : '') + (!r.fullBody ? ' Je staat niet helemaal in beeld, dus lichaamslengte werkt niet als schaal' + (v.marker ? '; het merkteken wordt gebruikt.' : ': zet de gele punten op de hoeken van een A4-blad.') : '');
   } catch (e) {
     console.error(e);
     $('editstatus').textContent = 'Automatisch zoeken lukt niet op dit toestel. Zet de punten zelf op de juiste plek.';
