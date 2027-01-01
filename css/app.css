@@ -47,7 +47,7 @@ ul.tips{margin:0;padding-left:1.2em}ul.tips li{margin-bottom:6px}
 
 /* editor */
 .editor{background:var(--stage);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:10px}
-.editor .wrap{position:relative;margin:0 auto;max-width:100%;touch-action:none;user-select:none;-webkit-user-select:none}
+.editor .wrap{position:relative;margin:0 auto;width:fit-content;max-width:100%;touch-action:none;user-select:none;-webkit-user-select:none}
 .editor img{display:block;max-width:100%;max-height:72vh;width:auto;height:auto}
 .editor .view{overflow:auto;max-height:80vh;border-radius:10px;overscroll-behavior:contain}
 .editor.zoomed .wrap{margin:0;max-width:none;width:max-content}
