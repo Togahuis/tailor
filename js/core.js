@@ -91,10 +91,14 @@ export function measures(views, known) {
   const cw = F && B ? (cwF + cwB) / 2 : F ? cwF : cwB;
   const cd = S ? dist(S.P.cf, S.P.cb) * scaleOf(S, known) : cw * 0.72;
   const w45 = D ? dist(D.P.dl, D.P.dr) * scaleOf(D, known) : NaN;
+  const hoek = diagAngle(views, known);
   let chest, methode;
   if (S && D && isFinite(w45)) {
     // Formule van Cauchy: omtrek = integraal van de breedte over 180 graden (breedtes op 0, 45, 90 en 135 graden)
-    chest = Math.PI / 4 * (cw + 2 * w45 + cd); methode = 'cauchy';
+    // Breedte als functie van de kijkhoek: w(θ) = c0 + c2·cos2θ + c4·cos4θ (lichaam links-rechts gelijk).
+    // Drie foto's (0°, θ, 90°) bepalen c0, c2 en c4; de omtrek is π·c0 (Cauchy). Bij θ = 45° is dit π/4·(w0 + 2·w45 + w90).
+    const t = hoek.deg * Math.PI / 180, c2 = Math.cos(2 * t), c4 = Math.cos(4 * t), mm = (cw + cd) / 2, dd = (cw - cd) / 2;
+    chest = Math.PI * (w45 - dd * c2 - mm * c4) / (1 - c4); methode = 'cauchy';
   } else {
     const a = cw / 2, b = cd / 2, h = ((a - b) / (a + b)) ** 2;
     chest = Math.PI * (a + b) * (1 + 3 * h / (10 + Math.sqrt(4 - 3 * h))); methode = S ? 'ellips' : 'geschat';
@@ -102,10 +106,16 @@ export function measures(views, known) {
   const sleeve = B ? dist(B.P.nk, k.sh) * k.s + use.arm : NaN;
   // borstbeen tot grond: verticaal, alleen als de voeten in beeld zijn
   const feet = F && F.heightOk && F.P.bb && F.P.h2;
-  const bbGrond = feet ? Math.abs(F.P.h2.y - F.P.bb.y) * f.s : NaN;
+  let bbGrond = feet ? Math.abs(F.P.h2.y - F.P.bb.y) * f.s : NaN;
+  // Perspectief: het kuiltje in de hals ligt vóór het lichaamsvlak en lijkt verder van de camerahoogte af dan het is.
+  // Alleen bij foto's uit de app (camera waterpas, dus horizon bekend).
+  if (feet && F.cam && isFinite(bbGrond)) {
+    const above = (F.cam.cy - F.P.bb.y) * f.s, Dcm = F.cam.f * f.s;
+    if (Dcm > 80) bbGrond -= above * NOTCH_DEPTH / Dcm;
+  }
   const lengteMerk = F && F.heightOk && F.marker ? Math.abs(F.P.h1.y - F.P.h2.y) * scaleBy(F, 'marker', known) : NaN;
   return {
-    f, k, use, lengte: known.height, lengteMerk, borstbeenGrond: bbGrond,
+    f, k, use, hoek, lengte: known.height, lengteMerk, borstbeenGrond: bbGrond,
     schouderbreedte: use ? use.shoulder : NaN,
     armlengte: use ? use.arm : NaN, bovenarm: use ? use.upper : NaN, onderarm: use ? use.fore : NaN,
     mouwNek: sleeve, mouwNaad: use ? use.arm + 2 : NaN,
@@ -119,6 +129,26 @@ const METHODE = {
   ellips: 'uit breedte en diepte, ovale doorsnede aangenomen',
   geschat: 'voorlopig: borstdiepte geschat, zijfoto ontbreekt'
 };
+// Hoek van de schuine foto t.o.v. de voorfoto, in graden: ingesteld (controlepagina), of geschat uit
+// de 3D-draaiing van de schouders en uit de verkorting van de schouderbreedte (cos θ).
+export function diagAngle(views, known) {
+  const F = views.front, D = views.diag;
+  if (!D) return null;
+  if (isFinite(D.angle)) return { deg: D.angle, bron: 'ingesteld' };
+  const est = [];
+  if (F && F.lm && D.lm && isFinite(F.lm.yaw) && isFinite(D.lm.yaw)) {
+    let d = ((D.lm.yaw - F.lm.yaw) % 180 + 180) % 180; if (d > 90) d = 180 - d; est.push(d);
+  }
+  if (F && F.lm && D.lm) {
+    const q = D.lm.sw * scaleOf(D, known) / (F.lm.sw * scaleOf(F, known));
+    if (isFinite(q) && q > 0) est.push(Math.acos(Math.min(1, q)) * 180 / Math.PI);
+  }
+  if (!est.length) return { deg: 45, bron: 'aangenomen' };
+  let deg = est.length === 2 && Math.abs(est[0] - est[1]) < 15 ? (est[0] + est[1]) / 2 : est[est.length - 1];
+  deg = Math.max(25, Math.min(65, deg));
+  return { deg, bron: 'gemeten' };
+}
+
 // Toelichting: waar de waarde vandaan komt; bij twee foto's beide waarden, en een waarschuwing als ze te ver uiteen liggen.
 function both(m, key, what, limit = 2) {
   if (m.f && m.k) {
@@ -141,7 +171,7 @@ export function resultRows(m) {
     ['Borstbreedte', m.borstbreedte, isFinite(m.borstVoor) && isFinite(m.borstRug) ? 'gemiddelde van voor (' + fmt(m.borstVoor) + ') en rug (' + fmt(m.borstRug) + ')' : 'op het volste deel van de borst'],
     ['Borstdiepte', m.borstdiepte, m.borstGeschat ? 'geschat (72% van de breedte)' : 'zijfoto, borst tot rug']
   ];
-  if (isFinite(m.borst45)) rows.push(['Borstbreedte schuin', m.borst45, 'schuin van voren, onder ongeveer 45°']);
+  if (isFinite(m.borst45)) rows.push(['Borstbreedte schuin', m.borst45, `schuin van voren, gedraaid ${Math.round(m.hoek.deg)}° (${m.hoek.bron})`]);
   return rows;
 }
 
@@ -263,6 +293,9 @@ export async function autoPlace(v, opts = {}) {
   const frac = opts.chestFrac ?? .25;
   let chestY = shM.y + (hipM.y - shM.y) * frac;
   v.lm = { shY: shM.y, hipY: hipM.y, sw: dist(p(11), p(12)), torso: hipM.y - shM.y };
+  // draaiing van de schouders t.o.v. de camera (graden), uit de 3D-schatting van het programma
+  const wl = r.worldLandmarks && r.worldLandmarks[0];
+  if (wl) v.lm.yaw = Math.atan2(wl[12].z - wl[11].z, wl[12].x - wl[11].x) * 180 / Math.PI;
 
   let top = 0, bot = H;
   if (mask) {
@@ -271,6 +304,13 @@ export async function autoPlace(v, opts = {}) {
     P.h1 = { x: shM.x, y: top }; P.h2 = { x: shM.x, y: bot };
   }
   const fullBody = Math.min(vis(27), vis(28)) > .5 && top > 2 && bot < H - 3;
+  // Voetzool: de onderkant van het silhouet zijn de tenen, die dichter bij de camera staan dan het lichaam.
+  // Bij een camera boven de grond lijken ze daardoor lager (op navelhoogte ongeveer 5% van de lengte).
+  // Daarom: de grond onder de enkels, in hetzelfde vlak als het lichaam. Enkelknobbel ≈ 4% van de lengte boven de grond.
+  if (mask && fullBody) {
+    const ank = (p(27).y + p(28).y) / 2, y = (ank - ANKLE * top) / (1 - ANKLE);
+    if (y > ank && y <= bot + 2) P.h2 = { x: shM.x, y };
+  }
   v.heightOk = fullBody;
   // schaal nu al kiezen: lichaamslengte als die kan, anders merkteken, anders A4 met de hand
   v.method = fullBody ? 'height' : v.marker ? 'marker' : 'obj';
@@ -332,6 +372,8 @@ export async function autoPlace(v, opts = {}) {
 }
 
 const CROP_MAX = 2000;
+const ANKLE = .04;        // hoogte enkelknobbel als deel van de lichaamslengte
+const NOTCH_DEPTH = 7;    // cm dat het kuiltje in de hals vóór het lichaamsvlak (schoudergewrichten) ligt
 // Snijdt v.base bij tot het kader en verkleint tot max px; verschuift alle punten mee.
 export function cropView(v, x0, y0, x1, y1, max = CROP_MAX) {
   x0 = Math.floor(x0); y0 = Math.floor(y0);
@@ -347,6 +389,7 @@ export function cropView(v, x0, y0, x1, y1, max = CROP_MAX) {
   }
   const F = v.face, fc = t({ x: F.cx, y: F.cy }); F.cx = fc.x; F.cy = fc.y; F.rx *= f; F.ry *= f;
   if (v.lm) { v.lm.shY = (v.lm.shY - y0) * f; v.lm.hipY = (v.lm.hipY - y0) * f; v.lm.sw *= f; v.lm.torso *= f; }
+  if (v.cam) { v.cam = { cy: (v.cam.cy - y0) * f, f: v.cam.f * f }; }
   v.base = c; v.W = c.width; v.H = c.height;
 }
 
@@ -576,7 +619,9 @@ export async function buildPackage(views, known, meta) {
     const P = {}; for (const p in v.P) P[p] = norm(v, v.P[p]);
     let marker = null;
     if (v.marker) { const M = {}; for (const p in v.marker.pts) M[p] = norm(v, v.marker.pts[p]); marker = { pts: M, axes: v.marker.axes.map(a => a / v.W), ratio: v.marker.ratio, manual: !!v.marker.manual }; }
-    data.views[k] = { method: v.method, P, marker, heightOk: !!v.heightOk, face: v.face.on, img: c.toDataURL('image/jpeg', .85) };
+    const lm = v.lm ? { sw: v.lm.sw / v.W, torso: v.lm.torso / v.W, shY: v.lm.shY / v.H, hipY: v.lm.hipY / v.H, yaw: v.lm.yaw ?? null } : null;
+    const cam = v.cam ? { cy: v.cam.cy / v.H, f: v.cam.f / v.W } : null;
+    data.views[k] = { method: v.method, P, marker, heightOk: !!v.heightOk, face: v.face.on, lm, cam, angle: isFinite(v.angle) ? v.angle : null, img: c.toDataURL('image/jpeg', .85) };
     data.controle[VIEWS[k].naam] = scaleNote(v, known) || null;
   }
   const sheet = drawSheet(views, photos, m, known, meta);
@@ -658,6 +703,9 @@ export async function readPackage(text) {
       v.marker = { pts: M, axes, ratio: e.marker.ratio, manual: !!e.marker.manual };
       v.markerTried = true;
     }
+    if (e.lm) v.lm = { sw: e.lm.sw * W, torso: e.lm.torso * W, shY: e.lm.shY * H, hipY: e.lm.hipY * H, yaw: e.lm.yaw ?? undefined };
+    if (e.cam) v.cam = { cy: e.cam.cy * H, f: e.cam.f * W };
+    if (e.angle != null) v.angle = e.angle;
     views[k] = v;
   }
   return { data: d, views, known: { height: d.lengte, obj: d.voorwerp, marker: d.merkteken || MARKER_CM } };

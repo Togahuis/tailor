@@ -11,6 +11,10 @@ Web-app waarmee klanten met hun telefoon hun maten laten bepalen: schouderbreedt
 
 - Schaal per foto: lichaamslengte (kruin tot voetzool, uit het silhouet), het merkteken, of een A4-blad dat de klant zelf aanwijst.
 - Voorwaarden voor een goede meting (staan op de startpagina): strakke kleding, blote voeten of sokken, effen achtergrond met kleding die ervan afsteekt, licht van voren. De app zoekt de rand van het lichaam; bij weinig contrast of losse kleding worden borstbreedte en -diepte te groot en zijn kruin en voetzool minder zeker.
+- Voetzool: de grond onder de enkels (enkel + 4% van de lengte), niet de onderkant van het silhouet. De tenen staan dichter bij de camera en lijken daardoor lager; op navelhoogte scheelde dat ongeveer 5% in de schaal.
+- Borstbeen tot grond: bij foto's uit de app gecorrigeerd voor perspectief (het kuiltje ligt ongeveer 7 cm vóór het lichaamsvlak; horizon = midden van het beeld omdat de telefoon waterpas staat).
+- Schuine foto: de app schat de echte draaihoek (3D-schouderstand en verkorting van de schouderbreedte) en rekent daarmee: breedte als functie van de hoek w(θ) = c0 + c2·cos2θ + c4·cos4θ uit de drie foto's, omtrek = π·c0. Op de controlepagina kun je de hoek zelf invullen. Live laat de app alleen tussen ongeveer 38° en 52° afgaan.
+- Camerahoogte: live controle dat de telefoon niet te laag of te hoog staat (horizon tussen 30% en 85% van de lichaamshoogte).
 - Lichaamslengte: opgegeven door de klant (met merkteken en hele lichaam in beeld ook gemeten, als controle).
 - Borstbeen tot grond: verticale afstand van de bovenkant van het borstbeen (kuiltje in de hals, paars punt) tot de voetzool, op de voorfoto. Alleen als de voeten in beeld zijn.
 - Schouderbreedte, armlengte (schouderpunt tot polsknobbel), bovenarm en onderarm: gemiddelde van voor- en rugfoto (dezelfde arm, namelijk de arm die het merkteken niet vasthoudt). Liggen de twee meer dan 2 cm uit elkaar (1,5 cm voor boven- en onderarm), dan verschijnt een waarschuwing.

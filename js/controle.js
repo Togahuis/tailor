@@ -1,5 +1,5 @@
 import { CONFIG } from './config.js';
-import { VIEWS, ORDER, makeEditor, measures, renderResults, readPackage, buildPackage, scaleNote, manualMarker } from './core.js';
+import { VIEWS, ORDER, makeEditor, measures, renderResults, readPackage, buildPackage, scaleNote, manualMarker, diagAngle } from './core.js';
 
 const $ = id => document.getElementById(id);
 $('foot').textContent = CONFIG.bedrijf;
@@ -31,7 +31,16 @@ function sync() {
   const v = S.views[cur];
   document.querySelectorAll('#mseg button').forEach(b => { b.setAttribute('aria-pressed', b.dataset.m === v.method); b.disabled = b.dataset.m === 'marker' && !v.marker; });
   $('manmark').textContent = v.marker ? 'Merkteken-punten verschuiven' : 'Merkteken zelf aanwijzen';
+  $('hoekbox').hidden = cur !== 'diag';
+  if (cur === 'diag') {
+    const saved = v.angle; delete v.angle;
+    const est = diagAngle(S.views, S.known); v.angle = saved;
+    $('hoek').placeholder = Math.round(est.deg);
+    $('hoek').value = isFinite(saved) ? saved : '';
+    $('hoektxt').textContent = `Door de app ${est.bron === 'gemeten' ? 'gemeten' : 'aangenomen'}: ${Math.round(est.deg)}°. Laat leeg om die waarde te gebruiken, of vul zelf een hoek in.`;
+  }
 }
+$('hoek').addEventListener('input', () => { const v = S.views.diag, n = parseFloat($('hoek').value); if (isFinite(n) && n >= 25 && n <= 65) v.angle = n; else delete v.angle; update(); });
 function update() {
   if (!S) return; editor.setKnown(S.known);
   editor.render(); renderResults($('res'), measures(S.views, S.known));

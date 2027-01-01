@@ -162,7 +162,7 @@ async function loadLive() {
     if (!stream || v.readyState < 2 || t - last < 140) return;
     last = t;
     let r; try { r = live.detectForVideo(v, performance.now()); } catch { return; }
-    evaluate(r && r.landmarks && r.landmarks[0]);
+    evaluate(r && r.landmarks && r.landmarks[0], r && r.worldLandmarks && r.worldLandmarks[0]);
   };
   cancelAnimationFrame(loop); loop = requestAnimationFrame(tick);
 }
@@ -170,7 +170,7 @@ async function loadLive() {
 const levelGood = lim => tilt.pitch === null || (Math.abs(tilt.pitch) < lim && Math.abs(tilt.roll) < lim);
 
 // Beoordeel houding en camerastand; geef aanwijzingen.
-function poseProblem(a, c) {
+function poseProblem(a, c, world) {
   const k = cur();
   if (!a) return 'Ik zie je nog niet. Ga verder naar achteren en zorg voor goed licht.';
   const X = i => a[i].x * c.width, Y = i => a[i].y * c.height, vis = i => a[i].visibility ?? 1;
@@ -180,6 +180,12 @@ function poseProblem(a, c) {
   if (!(inF(27) && inF(28) && vis(27) > .5 && vis(28) > .5) || headTop < c.height * .01) return 'Je staat niet helemaal in beeld. Ga verder naar achteren.';
   if (c.width > c.height * 1.1 && matchMedia('(pointer: coarse)').matches) return 'Zet de telefoon rechtop, niet dwars.';
   if ((Y(27) - headTop) < c.height * .62) return 'Kom iets dichterbij, je bent klein in beeld.';
+  // camerahoogte: de horizon ligt bij een waterpas-telefoon op het midden van het beeld
+  if (phase === 'armed') {
+    const floor = Math.max(Y(27), Y(28)) + (Y(27) - headTop) * .04, fr = (floor - c.height / 2) / (floor - headTop);
+    if (fr < .3) return 'De telefoon staat te laag. Zet hem hoger, ongeveer op navelhoogte.';
+    if (fr > .85) return 'De telefoon staat te hoog. Zet hem lager, ongeveer op navelhoogte.';
+  }
   if (Math.abs((X(11) + X(12)) / 2 - c.width / 2) > c.width * .18) return 'Ga meer in het midden van het beeld staan.';
   const ratio = sw / torso;
   // hoofd recht vooruit (voorfoto): neus midden tussen de oren, ogen horizontaal, kin niet omlaag of omhoog
@@ -215,9 +221,16 @@ function poseProblem(a, c) {
     return null;
   }
   // schuin: verhouding schouderbreedte/romp vergeleken met de voorfoto, doel ongeveer 0,7
-  const ref = S.refRatio || .75, q = ratio / ref;
-  if (q > .86) return 'Draai nog iets verder, ongeveer een halve kwartslag.';
-  if (q < .55) return 'Draai iets terug naar de camera.';
+  // doel 45°, toegestaan ongeveer 40–50° (de app rekent daarna met de gemeten hoek)
+  if (world && isFinite(S.frontYaw)) {
+    let d = ((Math.atan2(world[12].z - world[11].z, world[12].x - world[11].x) * 180 / Math.PI - S.frontYaw) % 180 + 180) % 180; if (d > 90) d = 180 - d;
+    if (d < 38) return 'Draai nog iets verder, ongeveer een halve kwartslag.';
+    if (d > 52) return 'Draai iets terug naar de camera.';
+  } else {
+    const ref = S.refRatio || .75, q = ratio / ref;
+    if (q > .78) return 'Draai nog iets verder, ongeveer een halve kwartslag.';
+    if (q < .62) return 'Draai iets terug naar de camera.';
+  }
   // armen horizontaal: polsen en ellebogen ongeveer op schouderhoogte
   const lim = torso * .22;
   for (const [sh, el, wr] of [[11, 13, 15], [12, 14, 16]]) {
@@ -227,7 +240,7 @@ function poseProblem(a, c) {
   return null;
 }
 
-function evaluate(a) {
+function evaluate(a, world) {
   const c = $('skel'), vid = $('video');
   // skelet-vlak altijd even groot als het camerabeeld, anders staat het skelet naast de persoon
   if (vid.videoWidth && (c.width !== vid.videoWidth || c.height !== vid.videoHeight)) {
@@ -260,7 +273,7 @@ function evaluate(a) {
     toSetup('De telefoon is verschoven. Zet hem opnieuw recht.');
     return;
   }
-  const problem = poseProblem(a, c), ok = !problem;
+  const problem = poseProblem(a, c, world), ok = !problem;
   evaluate.ok = ok;
   if (ok) msg('Goed zo, blijf zo staan.', true); else msg(problem);
   // een aanwijzing pas uitspreken als hij 1,5 s blijft staan (niet tijdens het lopen),
@@ -334,7 +347,7 @@ async function capture() {
   const v = $('video'); if (!stream || !v.videoWidth) return;
   const base = await toBase(v, 4000);
   stopStream(); phase = 'setup';
-  await useBase(base);
+  await useBase(base, true);
 }
 
 // ---------- controleren ----------
@@ -351,9 +364,11 @@ const CHECK = {
   diag: 'Controleer de blauwe punten: de twee buitenkanten van de borst, op dezelfde hoogte als op de voorfoto.'
 };
 
-async function useBase(base) {
+async function useBase(base, fromCam) {
   const k = cur();
   const v = newView(k, base.width, base.height); v.base = base;
+  // foto uit de app: telefoon stond waterpas, dus de horizon ligt op het midden van het beeld; brandpunt geschat
+  if (fromCam) v.cam = { cy: base.height / 2, f: (facing === 'user' ? .65 : .8) * Math.max(base.width, base.height) };
   S.views[k] = v;
   show('s-edit'); steps();
   $('edittitle').textContent = `${VIEWS[k].naam}: punten controleren`;
@@ -361,7 +376,7 @@ async function useBase(base) {
   editor.setView(v, S.known); syncControls(); update();
   try {
     const r = await autoPlace(v, { chestFrac: k === 'front' ? null : S.chestFrac, chestAboveHipCm: S.chestAboveHipCm, known: S.known, progress: f => { $('editstatus').textContent = `Herkenning laden… ${Math.round(f * 100)}%`; } });
-    if (k === 'front' && v.lm) S.refRatio = v.lm.sw / v.lm.torso;
+    if (k === 'front' && v.lm) { S.refRatio = v.lm.sw / v.lm.torso; S.frontYaw = v.lm.yaw; }
     if (!r.ok) $('editstatus').textContent = 'Ik kon je niet herkennen. Zet de punten zelf op de juiste plek.';
     else $('editstatus').textContent = CHECK[k] + (!r.fullBody ? ' Je staat niet helemaal in beeld, dus lichaamslengte werkt niet als schaal' + (v.marker ? '; het merkteken wordt gebruikt.' : ': zet de gele punten op de hoeken van een A4-blad.') : '');
   } catch (e) {
