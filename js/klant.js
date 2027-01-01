@@ -79,7 +79,7 @@ function tips(k) {
     side: ['Draai een kwartslag: je zij naar de camera.', 'Bovenarmen langs je lichaam, ellebogen tegen je zij.',
       m ? 'Merkteken: houd het met beide handen op heuphoogte vóór je, precies in het midden, op de kant zodat de bedrukte kant naar de camera wijst.' : 'Armen ontspannen naar beneden.',
       'Adem normaal uit, niet je buik intrekken.'],
-    diag: ['Draai vanaf de voorkant een halve kwartslag (ongeveer 45°).', 'Strek je armen horizontaal opzij, zodat ze de borst en rug niet bedekken.', 'Schouders laag houden, niet optrekken. Normaal uitademen.', 'Geen merkteken nodig. Deze foto maakt de borstomvang nauwkeuriger; je mag hem overslaan.']
+    diag: ['Draai vanaf de voorkant een halve kwartslag (ongeveer 45°).', 'Strek je armen opzij, ongeveer horizontaal (iets lager mag), zodat ze de borst en rug niet bedekken.', 'Schouders laag houden, niet optrekken. Normaal uitademen.', 'Geen merkteken nodig. Deze foto maakt de borstomvang nauwkeuriger; je mag hem overslaan.']
   }[k];
 }
 const SPOKEN = {
@@ -89,6 +89,7 @@ const SPOKEN = {
   diag: 'Draai een halve kwartslag vanaf de voorkant en strek je armen horizontaal opzij. Schouders laag.'
 };
 
+const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 let stream = null, facing = 'environment', live = null, loop = 0, wake = null, torch = null, torchOn = false;
 let phase = 'setup', counting = false, okSince = 0, armedAt = 0, levelSince = 0, lastBeep = 0, hasSensor = null;
 const tilt = { pitch: null, roll: null, at: 0 };
@@ -172,14 +173,14 @@ const levelGood = lim => tilt.pitch === null || (Math.abs(tilt.pitch) < lim && M
 // Beoordeel houding en camerastand; geef aanwijzingen.
 function poseProblem(a, c, world) {
   const k = cur();
-  if (!a) return 'Ik zie je nog niet. Ga verder naar achteren en zorg voor goed licht.';
+  if (!a) return 'Ik zie je nog niet. Ga verder van de camera af staan en zorg voor goed licht.';
   const X = i => a[i].x * c.width, Y = i => a[i].y * c.height, vis = i => a[i].visibility ?? 1;
   const inF = i => a[i].x > .01 && a[i].x < .99 && a[i].y > .01 && a[i].y < .99;
   const sw = Math.abs(X(11) - X(12)), torso = Math.abs((Y(23) + Y(24)) / 2 - (Y(11) + Y(12)) / 2) || 1;
   const headTop = Y(0) - torso * .55;
-  if (!(inF(27) && inF(28) && vis(27) > .5 && vis(28) > .5) || headTop < c.height * .01) return 'Je staat niet helemaal in beeld. Ga verder naar achteren.';
+  if (!(inF(27) && inF(28) && vis(27) > .5 && vis(28) > .5) || headTop < c.height * .01) return 'Je staat niet helemaal in beeld. Ga verder van de camera af staan.';
   if (c.width > c.height * 1.1 && matchMedia('(pointer: coarse)').matches) return 'Zet de telefoon rechtop, niet dwars.';
-  if ((Y(27) - headTop) < c.height * .62) return 'Kom iets dichterbij, je bent klein in beeld.';
+  if ((Y(27) - headTop) < c.height * .62) return 'Kom iets dichter naar de camera toe, je bent klein in beeld.';
   // camerahoogte: de horizon ligt bij een waterpas-telefoon op het midden van het beeld
   if (phase === 'armed') {
     const floor = Math.max(Y(27), Y(28)) + (Y(27) - headTop) * .04, fr = (floor - c.height / 2) / (floor - headTop);
@@ -229,18 +230,19 @@ function poseProblem(a, c, world) {
   // doel 45°, toegestaan ongeveer 40–50° (de app rekent daarna met de gemeten hoek)
   if (world && isFinite(S.frontYaw)) {
     let d = ((Math.atan2(world[12].z - world[11].z, world[12].x - world[11].x) * 180 / Math.PI - S.frontYaw) % 180 + 180) % 180; if (d > 90) d = 180 - d;
-    if (d < 38) return 'Draai nog iets verder, ongeveer een halve kwartslag.';
-    if (d > 52) return 'Draai iets terug naar de camera.';
+    if (d < 38) return 'Draai nog iets verder, van de camera af. Ongeveer een halve kwartslag.';
+    if (d > 52) return 'Draai iets terug, naar de camera toe.';
   } else {
     const ref = S.refRatio || .75, q = ratio / ref;
-    if (q > .78) return 'Draai nog iets verder, ongeveer een halve kwartslag.';
-    if (q < .62) return 'Draai iets terug naar de camera.';
+    if (q > .78) return 'Draai nog iets verder, van de camera af. Ongeveer een halve kwartslag.';
+    if (q < .62) return 'Draai iets terug, naar de camera toe.';
   }
   // armen horizontaal: polsen en ellebogen ongeveer op schouderhoogte
-  const lim = torso * .22;
+  // Iets gezakte armen (tot ongeveer 25°) zijn geen probleem: ze moeten alleen ruim boven de borstlijn blijven,
+  // zodat ze de borst en rug niet bedekken. Pas bij meer zakken een aanwijzing.
   for (const [sh, el, wr] of [[11, 13, 15], [12, 14, 16]]) {
-    if (Y(wr) > Y(sh) + lim || Y(el) > Y(sh) + lim) return 'Strek je armen horizontaal opzij, op schouderhoogte.';
-    if (Y(wr) < Y(sh) - lim) return 'Laat je armen iets zakken, tot schouderhoogte.';
+    if (Y(el) > Y(sh) + torso * .22 || Y(wr) > Y(sh) + torso * .4) return 'Til je armen iets op, bijna tot schouderhoogte.';
+    if (Y(wr) < Y(sh) - torso * .35) return 'Laat je armen iets zakken, tot schouderhoogte.';
   }
   return null;
 }
@@ -266,7 +268,7 @@ function evaluate(a, world) {
       const ready = ok && Date.now() - levelSince > 1500;
       if (ready && $('timer').disabled) { $('timer').disabled = false; beep(1320, .25); $('bigleveltxt').textContent = 'Recht! Tik op Start zelfontspanner'; $('setuptxt').textContent = 'De telefoon staat recht. Tik op Start zelfontspanner en loop naar je plek.'; }
       if (!ok && !$('timer').disabled) { $('timer').disabled = true; $('bigleveltxt').textContent = 'Zet de telefoon recht'; }
-      if (!ok) $('bigleveltxt').textContent = Math.abs(tilt.pitch) >= 2.5 ? (tilt.pitch > 0 ? 'Kantel iets naar achteren' : 'Kantel iets naar voren') : 'Draai de telefoon recht';
+      if (!ok) $('bigleveltxt').textContent = Math.abs(tilt.pitch) >= 2.5 ? (tilt.pitch > 0 ? 'Kantel de bovenkant van de telefoon naar je toe' : 'Kantel de bovenkant van de telefoon van je af') : 'Draai de telefoon recht';
     }
     msg(poseProblem(a, c) || 'Houding is goed.', false);
     return;
@@ -296,7 +298,9 @@ function evaluate(a, world) {
 }
 
 addEventListener('devicemotion', e => {
-  const g = e.accelerationIncludingGravity; if (!g || g.x === null) return;
+  const g0 = e.accelerationIncludingGravity; if (!g0 || g0.x === null) return;
+  // iPhone/iPad geven de versnelling met omgekeerd teken t.o.v. Android; gelijktrekken
+  const sgn = IOS ? -1 : 1, g = { x: g0.x * sgn, y: g0.y * sgn, z: g0.z * sgn };
   hasSensor = true; tilt.at = Date.now();
   const n = Math.hypot(g.x, g.y, g.z) || 1;
   tilt.pitch = Math.asin(Math.max(-1, Math.min(1, g.z / n))) * 180 / Math.PI;
