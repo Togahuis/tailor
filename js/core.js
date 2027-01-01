@@ -334,7 +334,7 @@ export function makeEditor(root, onChange) {
 
   const MK = ['m_x', 'm_a1', 'm_b1', 'm_a2', 'm_b2'];
   function keys() { return [...new Set([...(v.method === 'marker' && v.marker ? MK : SCALE_PTS[v.method]), ...VIEWS[v.key].pts, ...(v.face.on ? ['gz'] : [])])]; }
-  function setView(view, k) { v = view; known = k; sel = keys()[0]; refreshPhoto(); render(); }
+  function setView(nv, k) { v = nv; known = k; sel = keys()[0]; z = 1; root.classList.remove('zoomed'); zl.textContent = '100%'; refreshPhoto(); applySize(); render(); }
   function refreshPhoto() {
     if (!v) return;
     const c = renderPhoto(v, 1400);
@@ -411,16 +411,26 @@ export function makeEditor(root, onChange) {
     return { x: Math.max(0, Math.min(v.W, q.x)), y: Math.max(0, Math.min(v.H, q.y)) };
   }
   // ---- zoomen ----
-  let z = 1, fitW = 0;
+  let z = 1;
+  // De breedte van de foto wordt hier uitgerekend en vast ingesteld, zodat het vak met de punten altijd
+  // precies even groot is als de foto (ook bij liggende foto's en volledig scherm).
+  function fitW() {
+    const mh = parseFloat(getComputedStyle(view).maxHeight), vw = view.clientWidth || 300;
+    return Math.max(50, Math.min(vw, isFinite(mh) ? (mh - 4) * v.W / v.H : vw));
+  }
+  function applySize() {
+    if (!v) return;
+    img.style.maxWidth = 'none'; img.style.maxHeight = 'none'; img.style.height = 'auto';
+    img.style.width = fitW() * z + 'px';
+  }
   function setZoom(nz, cx, cy) {
     if (!v) return;
-    if (z === 1) fitW = img.clientWidth;
     nz = Math.max(1, Math.min(8, nz));
     const vr = view.getBoundingClientRect(), wr = wrap.getBoundingClientRect();
     if (cx === undefined) { cx = vr.left + vr.width / 2; cy = vr.top + vr.height / 2; }
     const rx = (cx - wr.left) / wr.width, ry = (cy - wr.top) / wr.height;
     z = nz; root.classList.toggle('zoomed', z > 1);
-    img.style.width = z > 1 ? fitW * z + 'px' : '';
+    applySize();
     zl.textContent = Math.round(z * 100) + '%';
     if (z > 1) {
       const nw = wrap.getBoundingClientRect();
@@ -440,7 +450,7 @@ export function makeEditor(root, onChange) {
   });
   document.addEventListener('fullscreenchange', () => {
     root.querySelector('[data-z=full]').textContent = document.fullscreenElement === root ? 'Sluiten' : 'Volledig scherm';
-    setZoom(1);
+    requestAnimationFrame(() => setZoom(1));
   });
   view.addEventListener('wheel', e => { if (!e.ctrlKey) return; e.preventDefault(); setZoom(z * Math.exp(-e.deltaY * .01), e.clientX, e.clientY); }, { passive: false });
 
@@ -497,6 +507,8 @@ export function makeEditor(root, onChange) {
   svg.addEventListener('pointerup', end); svg.addEventListener('pointercancel', end);
   chips.addEventListener('click', e => { const b = e.target.closest('button'); if (b) { sel = b.dataset.k; render(); } });
   const ro = new ResizeObserver(() => render()); ro.observe(wrap);
+  let lastVW = 0; new ResizeObserver(() => { if (view.clientWidth !== lastVW) { lastVW = view.clientWidth; applySize(); } }).observe(view);
+  addEventListener('resize', applySize);
   return { setView, render, refreshPhoto, setKnown: k => { known = k; } };
 }
 
