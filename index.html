@@ -26,6 +26,7 @@
  <div class="two">
   <div class="card">
    <h2>Zo werkt het</h2>
+   <p class="lead"><b>Je toga wordt op maat gemaakt. Volg de aanwijzingen precies: elke centimeter telt.</b></p>
    <ul class="tips">
     <li>Je maakt foto's van je <b>voorkant</b>, <b>rugzijde</b> en <b>zijkant</b>, en als je wilt een vierde <b>schuin van voren</b> voor een nog betere borstomvang. De app helpt je met de houding en zegt hardop wat je moet doen.</li>
     <li>Zet je telefoon op <b>navelhoogte</b> tegen iets stevigs (dus niet op de grond of boven op een hoge kast), zo ver weg dat je <b>net helemaal in beeld</b> bent (meestal ongeveer 2 meter), met de telefoon <b>rechtop</b>. De app laat je eerst de telefoon recht zetten.</li>
@@ -74,6 +75,10 @@
     <button class="btn alt" id="shoot" type="button">Nu foto maken</button>
     <button class="btn alt" id="flip" type="button">Andere camera</button>
     <button class="btn alt" id="sound" type="button" aria-pressed="true">Geluid aan</button>
+   </div>
+   <div class="row" id="voicebox" hidden>
+    <div class="field" style="flex:1 1 200px"><label for="voice">Stem</label><select id="voice"></select></div>
+    <button class="btn alt" id="voicetest" type="button" style="align-self:flex-end">Test de stem</button>
    </div>
    <div class="row">
     <label class="btn alt file">Bestaande foto kiezen<input type="file" id="pick" accept="image/*"></label>

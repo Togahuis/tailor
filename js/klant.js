@@ -39,6 +39,26 @@ function beep(freq = 880, dur = .12, vol = .25) {
   const t = actx.currentTime; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + dur);
   o.start(t); o.stop(t + dur + .02);
 }
+// Stem kiezen: de stemmen komen van het toestel zelf (iPhone, Android, Windows hebben elk andere).
+// Alleen Nederlandse stemmen; de keuze wordt op dit toestel onthouden.
+function nlVoices() { return ('speechSynthesis' in window ? speechSynthesis.getVoices() : []).filter(v => /^nl/i.test(v.lang)); }
+function voice() {
+  const vs = nlVoices(); if (!vs.length) return null;
+  const saved = localStorage.getItem('stem');
+  return vs.find(v => v.voiceURI === saved) ||
+    vs.find(v => /nl-NL/i.test(v.lang) && /premium|enhanced|verbeterd|natural|neural|online|google/i.test(v.name)) ||
+    vs.find(v => /nl-NL/i.test(v.lang)) || vs[0];
+}
+function fillVoices() {
+  const vs = nlVoices(), sel = $('voice'); if (!sel) return;
+  $('voicebox').hidden = vs.length < 2;
+  const cur = voice();
+  sel.innerHTML = vs.map(v => `<option value="${v.voiceURI.replace(/"/g, '&quot;')}"${cur && v.voiceURI === cur.voiceURI ? ' selected' : ''}>${v.name.replace(/</g, '&lt;')} (${/BE/i.test(v.lang) ? 'Vlaams' : 'Nederlands'})</option>`).join('');
+}
+if ('speechSynthesis' in window) { fillVoices(); speechSynthesis.addEventListener?.('voiceschanged', fillVoices); }
+$('voice')?.addEventListener('change', e => { localStorage.setItem('stem', e.target.value); say('Zo klink ik. Ga recht voor de camera staan.', true); });
+$('voicetest')?.addEventListener('click', () => { audio(); say('Zo klink ik. Ga recht voor de camera staan en kijk in de camera.', true); });
+
 // Rustig praten: langzaam, nooit een lopende zin afbreken (behalve met force),
 // minstens 3 s stilte tussen aanwijzingen en dezelfde aanwijzing pas na 9 s herhalen.
 function say(t, force) {
@@ -49,7 +69,7 @@ function say(t, force) {
     if (say.last === t && now - say.at < 9000) return Promise.resolve();
   }
   say.last = t; say.at = now;
-  speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = 'nl-NL'; u.rate = .85;
+  speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = 'nl-NL'; u.rate = .85; const vc = voice(); if (vc) { try { u.voice = vc; u.lang = vc.lang; } catch {} }
   return new Promise(r => {
     const done = () => { say.end = Date.now(); r(); };
     u.onend = done; u.onerror = done; setTimeout(done, 1500 + t.length * 120);
