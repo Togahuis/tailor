@@ -1,5 +1,5 @@
 // Bewaart de app op het toestel zodat hij snel en offline start. Verhoog VERSION bij elke wijziging.
-const VERSION = 'tailor-v17';
+const VERSION = 'tailor-v18';
 const CORE = ['./', 'index.html', 'controle.html', 'privacy.html', 'css/app.css', 'js/config.js', 'js/core.js', 'js/klant.js', 'js/controle.js', 'js/marker.js', 'merkteken.pdf', 'manifest.webmanifest', 'icons/icon-192.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(VERSION).then(c => c.addAll(CORE))); self.skipWaiting(); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== VERSION).map(k => caches.delete(k))))); self.clients.claim(); });

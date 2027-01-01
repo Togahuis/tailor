@@ -368,14 +368,14 @@ export function chestFrac(v) {
 export function makeEditor(root, onChange) {
   root.classList.add('editor');
   root.innerHTML = '<div class="zoombar"><button type="button" data-z="out" aria-label="Uitzoomen">−</button><span class="zl">100%</span><button type="button" data-z="in" aria-label="Inzoomen">+</button><button type="button" data-z="fit">Passend</button><button type="button" data-z="full">Volledig scherm</button></div>' +
-    '<div class="view"><div class="wrap" tabindex="0"><img alt="Foto met meetpunten"><svg aria-label="Meetpunten"></svg><div class="loupe" hidden></div></div></div><div class="chips"></div><p class="hint">Sleep een punt (een vergrootglas helpt je precies te mikken), of kies een punt hieronder en tik op de foto. Inzoomen: met + en −, met twee vingers, of Ctrl + scrollwiel. Ingezoomd verschuif je de foto door naast een punt te slepen. Op een computer: klik op de foto en verschuif het gekozen punt met de pijltjestoetsen (Shift = grotere stap).</p>';
-  const loupe = root.querySelector('.loupe'), view = root.querySelector('.view'), zl = root.querySelector('.zl');
+    '<div class="view"><div class="wrap" tabindex="0"><img alt="Foto met meetpunten"><svg aria-label="Meetpunten"></svg><div class="loupe" hidden></div></div></div><p class="hint2" aria-live="polite"></p><div class="chips"></div><p class="hint">Sleep een punt (een vergrootglas helpt je precies te mikken). Of kies een punt met de knoppen hierboven en tik op de foto om het daar te zetten. Tikken naast de punten zet niets neer. Inzoomen: met + en −, met twee vingers, of Ctrl + scrollwiel. Ingezoomd verschuif je de foto door naast een punt te slepen. Op een computer: klik op de foto en verschuif het gekozen punt met de pijltjestoetsen (Shift = grotere stap).</p>';
+  const hint2 = root.querySelector('.hint2'), loupe = root.querySelector('.loupe'), view = root.querySelector('.view'), zl = root.querySelector('.zl');
   const wrap = root.querySelector('.wrap'), img = root.querySelector('img'), svg = root.querySelector('svg'), chips = root.querySelector('.chips');
-  let v = null, sel = null, drag = null, known = null, url = null;
+  let v = null, sel = null, armed = false, drag = null, known = null, url = null;
 
   const MK = ['m_x', 'm_a1', 'm_b1', 'm_a2', 'm_b2'];
   function keys() { return [...new Set([...(v.method === 'marker' && v.marker ? MK : SCALE_PTS[v.method]), ...VIEWS[v.key].pts, ...(v.face.on ? ['gz'] : [])])]; }
-  function setView(nv, k) { v = nv; known = k; sel = keys()[0]; z = 1; root.classList.remove('zoomed'); zl.textContent = '100%'; refreshPhoto(); applySize(); render(); }
+  function setView(nv, k) { v = nv; known = k; sel = null; armed = false; z = 1; root.classList.remove('zoomed'); zl.textContent = '100%'; refreshPhoto(); applySize(); render(); }
   function refreshPhoto() {
     if (!v) return;
     const c = renderPhoto(v, 1400);
@@ -404,7 +404,9 @@ export function makeEditor(root, onChange) {
 
   function render() {
     if (!v) return;
-    if (!keys().includes(sel)) sel = keys()[0];
+    if (sel && !keys().includes(sel)) { sel = null; armed = false; }
+    root.classList.toggle('armed', armed);
+    hint2.textContent = armed ? `Tik op de foto om "${DEFS[sel].n}" daar te zetten. Tik nogmaals op de knop om te annuleren.` : sel ? `"${DEFS[sel].n}" is gekozen: verschuif met de pijltjestoetsen, of tik naast de punten om niets te kiezen.` : '';
     const P = v.P, r = v.W / (wrap.clientWidth || v.W) * 9, sw = r * .38, fs = r * 1.6;
     const L = (a, b, c, label, dash) => {
       const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
@@ -437,14 +439,14 @@ export function makeEditor(root, onChange) {
     } else if (v.key === 'side') g += L(P.cf, P.cb, C.blue, 'diepte ' + cm(P.cf, P.cb));
     else g += L(P.dl, P.dr, C.blue, 'schuin ' + cm(P.dl, P.dr));
     if (v.face.on) { const F = v.face; g += `<ellipse cx="${F.cx}" cy="${F.cy}" rx="${F.rx * F.size}" ry="${F.ry * F.size}" fill="none" stroke="#fff" stroke-width="${sw * .7}" stroke-dasharray="${r * .5} ${r * .5}"/>`; }
-    for (const k of [...keys().filter(k => k !== sel), sel]) {
+    for (const k of [...keys().filter(k => k !== sel), ...(sel ? [sel] : [])]) {
       const p = pos(k), on = k === sel;
       g += `<g class="pt" data-k="${k}"><circle class="h" cx="${p.x}" cy="${p.y}" r="${r * 2.6}"/>` +
         `<circle cx="${p.x}" cy="${p.y}" r="${on ? r * 1.25 : r}" fill="${DEFS[k].c}" stroke="${on ? '#fff' : '#000'}" stroke-width="${on ? r * .45 : r * .25}"/>` +
         `<circle cx="${p.x}" cy="${p.y}" r="${r * .22}" fill="#000"/></g>`;
     }
     svg.innerHTML = g;
-    chips.innerHTML = keys().map(k => `<button type="button" data-k="${k}" aria-pressed="${k === sel}"><i style="background:${DEFS[k].c}"></i>${DEFS[k].n}</button>`).join('');
+    chips.innerHTML = keys().map(k => `<button type="button" data-k="${k}" aria-pressed="${k === sel}"${k === sel && armed ? ' class="armed"' : ''}><i style="background:${DEFS[k].c}"></i>${DEFS[k].n}</button>`).join('');
   }
   function toImg(e) {
     const pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY;
@@ -508,7 +510,7 @@ export function makeEditor(root, onChange) {
       return;
     }
     const g = e.target.closest('.pt');
-    if (g) { drag = g.dataset.k; sel = drag; render(); }
+    if (g) { drag = g.dataset.k; sel = drag; armed = false; render(); }
     else tap = { x: e.clientX, y: e.clientY, sl: view.scrollLeft, st: view.scrollTop, pan: false };
   });
   svg.addEventListener('pointermove', e => {
@@ -530,7 +532,12 @@ export function makeEditor(root, onChange) {
   const end = e => {
     if (e && ptrs.has(e.pointerId)) {
       ptrs.delete(e.pointerId);
-      if (tap && !tap.pan && e.type === 'pointerup') { setPos(sel, toImg(e)); if (sel === 'gz') refreshPhoto(); onChange(); render(); }
+      if (tap && !tap.pan && e.type === 'pointerup') {
+        // alleen plaatsen als eerst een knop onder de foto is gekozen; anders: niets meer geselecteerd
+        if (armed && sel) { setPos(sel, toImg(e)); if (sel === 'gz') refreshPhoto(); onChange(); armed = false; }
+        else sel = null;
+        render();
+      }
     }
     if (ptrs.size < 2) pinch = null;
     tap = null;
@@ -538,6 +545,7 @@ export function makeEditor(root, onChange) {
   };
   wrap.addEventListener('keydown', e => {
     const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+    if (e.key === 'Escape') { sel = null; armed = false; render(); return; }
     if (!d || !v || !sel) return;
     e.preventDefault();
     const st = e.shiftKey ? 5 : 1, p = pos(sel), q = { x: Math.max(0, Math.min(v.W, p.x + d[0] * st)), y: Math.max(0, Math.min(v.H, p.y + d[1] * st)) };
@@ -546,7 +554,7 @@ export function makeEditor(root, onChange) {
   });
   svg.addEventListener('pointerdown', () => wrap.focus({ preventScroll: true }), true);
   svg.addEventListener('pointerup', end); svg.addEventListener('pointercancel', end);
-  chips.addEventListener('click', e => { const b = e.target.closest('button'); if (b) { sel = b.dataset.k; render(); } });
+  chips.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (sel === b.dataset.k && armed) { armed = false; sel = null; } else { sel = b.dataset.k; armed = true; } render(); });
   const ro = new ResizeObserver(() => render()); ro.observe(wrap);
   let lastVW = 0; new ResizeObserver(() => { if (view.clientWidth !== lastVW) { lastVW = view.clientWidth; applySize(); } }).observe(view);
   addEventListener('resize', applySize);
