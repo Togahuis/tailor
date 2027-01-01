@@ -295,6 +295,8 @@ export async function autoPlace(v, opts = {}) {
   v.lm = { shY: shM.y, hipY: hipM.y, sw: dist(p(11), p(12)), torso: hipM.y - shM.y };
   // draaiing van de schouders t.o.v. de camera (graden), uit de 3D-schatting van het programma
   const wl = r.worldLandmarks && r.worldLandmarks[0];
+  // hoogte van de oren boven de schouders, t.o.v. de schouderbreedte (zakt als je naar beneden kijkt)
+  v.lm.ear = ((p(11).y + p(12).y) / 2 - (p(7).y + p(8).y) / 2) / (dist(p(11), p(12)) || 1);
   if (wl) v.lm.yaw = Math.atan2(wl[12].z - wl[11].z, wl[12].x - wl[11].x) * 180 / Math.PI;
 
   let top = 0, bot = H;

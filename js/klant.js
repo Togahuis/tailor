@@ -74,7 +74,7 @@ function tips(k) {
   return {
     front: ['Recht voor de camera, voeten op heupbreedte. Effen muur achter je, kleding die ervan afsteekt.', 'Kijk recht in de camera, kin horizontaal (niet omlaag kijken). Zo is je hals goed te zien.', 'Armen ontspannen omlaag, ongeveer een handbreedte van je lichaam.',
       m ? 'Merkteken: pak het met één hand aan de greepstrook bovenaan en laat het naast je dij hangen, bedrukte kant naar de camera. De andere arm wordt gemeten.' : 'Kijk recht vooruit, schouders ontspannen.'],
-    back: ['Rug naar de camera, voeten op heupbreedte, haar uit je nek. Kijk recht vooruit, hoofd niet buigen.', 'Armen ontspannen omlaag, ongeveer een handbreedte van je lichaam.',
+    back: ['Rug naar de camera, voeten op heupbreedte, haar uit je nek.', 'Kijk recht vooruit naar de muur, niet naar beneden. Hoofd niet buigen.', 'Armen ontspannen omlaag, ongeveer een handbreedte van je lichaam.',
       m ? 'Merkteken: met één hand naast je dij laten hangen, bedrukte kant naar de camera.' : 'Schouders ontspannen.'],
     side: ['Draai een kwartslag: je zij naar de camera.', 'Bovenarmen langs je lichaam, ellebogen tegen je zij.',
       m ? 'Merkteken: houd het met beide handen op heuphoogte vóór je, precies in het midden, op de kant zodat de bedrukte kant naar de camera wijst.' : 'Armen ontspannen naar beneden.',
@@ -84,7 +84,7 @@ function tips(k) {
 }
 const SPOKEN = {
   front: 'Ga recht voor de camera staan en kijk in de camera. Armen ontspannen omlaag, een handbreedte van je lichaam.',
-  back: 'Ga met je rug naar de camera staan. Armen ontspannen omlaag, een handbreedte van je lichaam.',
+  back: 'Ga met je rug naar de camera staan en kijk recht vooruit. Armen ontspannen omlaag, een handbreedte van je lichaam.',
   side: 'Draai een kwartslag, ellebogen tegen je zij.',
   diag: 'Draai een halve kwartslag vanaf de voorkant en strek je armen horizontaal opzij. Schouders laag.'
 };
@@ -210,6 +210,11 @@ function poseProblem(a, c, world) {
   if (k === 'front' || k === 'back') {
     if (ratio < .45) return k === 'front' ? 'Draai je recht naar de camera.' : 'Draai je rug recht naar de camera.';
     if (k === 'front') { const h = headProblem(); if (h) return h; }
+    // rugfoto: gezicht niet te zien, maar zakken de oren ten opzichte van de schouders (vergeleken met de voorfoto), dan kijkt de klant omlaag
+    if (k === 'back' && S.earRef > 0 && vis(7) > .3 && vis(8) > .3) {
+      const ear = ((Y(11) + Y(12)) / 2 - (Y(7) + Y(8)) / 2) / (sw || 1);
+      if (ear < S.earRef * .82) return 'Hoofd omhoog, kijk recht vooruit.';
+    }
     return armsAway();
   }
   if (k === 'side') {
@@ -376,7 +381,7 @@ async function useBase(base, fromCam) {
   editor.setView(v, S.known); syncControls(); update();
   try {
     const r = await autoPlace(v, { chestFrac: k === 'front' ? null : S.chestFrac, chestAboveHipCm: S.chestAboveHipCm, known: S.known, progress: f => { $('editstatus').textContent = `Herkenning laden… ${Math.round(f * 100)}%`; } });
-    if (k === 'front' && v.lm) { S.refRatio = v.lm.sw / v.lm.torso; S.frontYaw = v.lm.yaw; }
+    if (k === 'front' && v.lm) { S.refRatio = v.lm.sw / v.lm.torso; S.frontYaw = v.lm.yaw; S.earRef = v.lm.ear; }
     if (!r.ok) $('editstatus').textContent = 'Ik kon je niet herkennen. Zet de punten zelf op de juiste plek.';
     else $('editstatus').textContent = CHECK[k] + (!r.fullBody ? ' Je staat niet helemaal in beeld, dus lichaamslengte werkt niet als schaal' + (v.marker ? '; het merkteken wordt gebruikt.' : ': zet de gele punten op de hoeken van een A4-blad.') : '');
   } catch (e) {
