@@ -326,8 +326,9 @@ export function chestFrac(v) {
 // ---------- Editor: foto met versleepbare punten ----------
 export function makeEditor(root, onChange) {
   root.classList.add('editor');
-  root.innerHTML = '<div class="wrap" tabindex="0"><img alt="Foto met meetpunten"><svg aria-label="Meetpunten"></svg><div class="loupe" hidden></div></div><div class="chips"></div><p class="hint">Sleep een punt (een vergrootglas helpt je precies te mikken), of kies een punt hieronder en tik op de foto. Op een computer: klik op de foto en verschuif het gekozen punt met de pijltjestoetsen (Shift = grotere stap).</p>';
-  const loupe = root.querySelector('.loupe');
+  root.innerHTML = '<div class="zoombar"><button type="button" data-z="out" aria-label="Uitzoomen">−</button><span class="zl">100%</span><button type="button" data-z="in" aria-label="Inzoomen">+</button><button type="button" data-z="fit">Passend</button><button type="button" data-z="full">Volledig scherm</button></div>' +
+    '<div class="view"><div class="wrap" tabindex="0"><img alt="Foto met meetpunten"><svg aria-label="Meetpunten"></svg><div class="loupe" hidden></div></div></div><div class="chips"></div><p class="hint">Sleep een punt (een vergrootglas helpt je precies te mikken), of kies een punt hieronder en tik op de foto. Inzoomen: met + en −, met twee vingers, of Ctrl + scrollwiel. Ingezoomd verschuif je de foto door naast een punt te slepen. Op een computer: klik op de foto en verschuif het gekozen punt met de pijltjestoetsen (Shift = grotere stap).</p>';
+  const loupe = root.querySelector('.loupe'), view = root.querySelector('.view'), zl = root.querySelector('.zl');
   const wrap = root.querySelector('.wrap'), img = root.querySelector('img'), svg = root.querySelector('svg'), chips = root.querySelector('.chips');
   let v = null, sel = null, drag = null, known = null, url = null;
 
@@ -409,15 +410,81 @@ export function makeEditor(root, onChange) {
     const q = pt.matrixTransform(svg.getScreenCTM().inverse());
     return { x: Math.max(0, Math.min(v.W, q.x)), y: Math.max(0, Math.min(v.H, q.y)) };
   }
+  // ---- zoomen ----
+  let z = 1, fitW = 0;
+  function setZoom(nz, cx, cy) {
+    if (!v) return;
+    if (z === 1) fitW = img.clientWidth;
+    nz = Math.max(1, Math.min(8, nz));
+    const vr = view.getBoundingClientRect(), wr = wrap.getBoundingClientRect();
+    if (cx === undefined) { cx = vr.left + vr.width / 2; cy = vr.top + vr.height / 2; }
+    const rx = (cx - wr.left) / wr.width, ry = (cy - wr.top) / wr.height;
+    z = nz; root.classList.toggle('zoomed', z > 1);
+    img.style.width = z > 1 ? fitW * z + 'px' : '';
+    zl.textContent = Math.round(z * 100) + '%';
+    if (z > 1) {
+      const nw = wrap.getBoundingClientRect();
+      view.scrollLeft = rx * nw.width - (cx - vr.left);
+      view.scrollTop = ry * nw.height - (cy - vr.top);
+    }
+    render();
+  }
+  root.querySelector('.zoombar').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    const a = b.dataset.z;
+    if (a === 'in') setZoom(z * 1.5); else if (a === 'out') setZoom(z / 1.5); else if (a === 'fit') setZoom(1);
+    else if (a === 'full') {
+      if (document.fullscreenElement) document.exitFullscreen();
+      else if (root.requestFullscreen) { setZoom(1); root.requestFullscreen().catch(() => {}); }
+    }
+  });
+  document.addEventListener('fullscreenchange', () => {
+    root.querySelector('[data-z=full]').textContent = document.fullscreenElement === root ? 'Sluiten' : 'Volledig scherm';
+    setZoom(1);
+  });
+  view.addEventListener('wheel', e => { if (!e.ctrlKey) return; e.preventDefault(); setZoom(z * Math.exp(-e.deltaY * .01), e.clientX, e.clientY); }, { passive: false });
+
+  // ---- aanwijzen: punt slepen, tikken = gekozen punt daar zetten, naast een punt slepen = foto verschuiven, twee vingers = zoomen ----
+  const ptrs = new Map(); let tap = null, pinch = null;
   svg.addEventListener('pointerdown', e => {
     if (!v) return;
+    e.preventDefault(); svg.setPointerCapture(e.pointerId);
+    ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (ptrs.size === 2) {
+      drag = null; tap = null; loupe.hidden = true;
+      const [a, b] = [...ptrs.values()];
+      pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), z, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 };
+      return;
+    }
     const g = e.target.closest('.pt');
-    if (g) { drag = g.dataset.k; sel = drag; svg.setPointerCapture(e.pointerId); }
-    else { setPos(sel, toImg(e)); if (sel === 'gz') refreshPhoto(); onChange(); }
-    e.preventDefault(); render();
+    if (g) { drag = g.dataset.k; sel = drag; render(); }
+    else tap = { x: e.clientX, y: e.clientY, sl: view.scrollLeft, st: view.scrollTop, pan: false };
   });
-  svg.addEventListener('pointermove', e => { if (drag) { const q = toImg(e); setPos(drag, q); if (drag !== 'gz') showLoupe(q); onChange(); } });
-  const end = () => { if (drag === 'gz') refreshPhoto(); drag = null; loupe.hidden = true; };
+  svg.addEventListener('pointermove', e => {
+    if (!ptrs.has(e.pointerId)) return;
+    ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pinch && ptrs.size === 2) {
+      const [a, b] = [...ptrs.values()], mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+      setZoom(pinch.z * Math.hypot(a.x - b.x, a.y - b.y) / pinch.d, mx, my);
+      view.scrollLeft -= mx - pinch.mx; view.scrollTop -= my - pinch.my; pinch.mx = mx; pinch.my = my;
+      return;
+    }
+    if (drag) { const q = toImg(e); setPos(drag, q); if (drag !== 'gz') showLoupe(q); onChange(); return; }
+    if (tap) {
+      const dx = e.clientX - tap.x, dy = e.clientY - tap.y;
+      if (!tap.pan && Math.hypot(dx, dy) > 8 && z > 1) tap.pan = true;
+      if (tap.pan) { view.scrollLeft = tap.sl - dx; view.scrollTop = tap.st - dy; }
+    }
+  });
+  const end = e => {
+    if (e && ptrs.has(e.pointerId)) {
+      ptrs.delete(e.pointerId);
+      if (tap && !tap.pan && e.type === 'pointerup') { setPos(sel, toImg(e)); if (sel === 'gz') refreshPhoto(); onChange(); render(); }
+    }
+    if (ptrs.size < 2) pinch = null;
+    tap = null;
+    if (drag === 'gz') refreshPhoto(); drag = null; loupe.hidden = true;
+  };
   wrap.addEventListener('keydown', e => {
     const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
     if (!d || !v || !sel) return;
