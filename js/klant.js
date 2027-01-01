@@ -79,14 +79,14 @@ function tips(k) {
     side: ['Draai een kwartslag: je zij naar de camera.', 'Bovenarmen langs je lichaam, ellebogen tegen je zij.',
       m ? 'Merkteken: houd het met beide handen op heuphoogte vóór je, precies in het midden, op de kant zodat de bedrukte kant naar de camera wijst.' : 'Armen ontspannen naar beneden.',
       'Adem normaal uit, niet je buik intrekken.'],
-    diag: ['Draai vanaf de voorkant een halve kwartslag (ongeveer 45°).', 'Strek je armen opzij, ongeveer horizontaal (iets lager mag), zodat ze de borst en rug niet bedekken.', 'Schouders laag houden, niet optrekken. Normaal uitademen.', 'Geen merkteken nodig. Deze foto maakt de borstomvang nauwkeuriger; je mag hem overslaan.']
+    diag: ['Draai vanaf de voorkant een halve kwartslag (ongeveer 45°).', 'Strek je armen horizontaal opzij, op schouderhoogte, zodat ze de borst en rug niet bedekken. Dit is belangrijk voor een nauwkeurige borstomvang.', 'Schouders laag houden, niet optrekken. Normaal uitademen.', 'Geen merkteken nodig. Deze foto maakt de borstomvang nauwkeuriger; je mag hem overslaan.']
   }[k];
 }
 const SPOKEN = {
   front: 'Ga recht voor de camera staan en kijk in de camera. Armen ontspannen omlaag, een handbreedte van je lichaam.',
   back: 'Ga met je rug naar de camera staan en kijk recht vooruit. Armen ontspannen omlaag, een handbreedte van je lichaam.',
   side: 'Draai een kwartslag, ellebogen tegen je zij.',
-  diag: 'Draai een halve kwartslag vanaf de voorkant en strek je armen horizontaal opzij. Schouders laag.'
+  diag: 'Draai een halve kwartslag vanaf de voorkant en strek je armen horizontaal opzij, op schouderhoogte. Dit is belangrijk voor een goede meting. Schouders laag.'
 };
 
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -238,11 +238,11 @@ function poseProblem(a, c, world) {
     if (q < .62) return 'Draai iets terug, naar de camera toe.';
   }
   // armen horizontaal: polsen en ellebogen ongeveer op schouderhoogte
-  // Iets gezakte armen (tot ongeveer 25°) zijn geen probleem: ze moeten alleen ruim boven de borstlijn blijven,
-  // zodat ze de borst en rug niet bedekken. Pas bij meer zakken een aanwijzing.
+  // armen echt horizontaal: polsen en ellebogen op schouderhoogte (marge ongeveer 10°)
+  const lim = torso * .22;
   for (const [sh, el, wr] of [[11, 13, 15], [12, 14, 16]]) {
-    if (Y(el) > Y(sh) + torso * .22 || Y(wr) > Y(sh) + torso * .4) return 'Til je armen iets op, bijna tot schouderhoogte.';
-    if (Y(wr) < Y(sh) - torso * .35) return 'Laat je armen iets zakken, tot schouderhoogte.';
+    if (Y(wr) > Y(sh) + lim || Y(el) > Y(sh) + lim) return 'Strek je armen horizontaal opzij, op schouderhoogte.';
+    if (Y(wr) < Y(sh) - lim) return 'Laat je armen iets zakken, tot schouderhoogte.';
   }
   return null;
 }
