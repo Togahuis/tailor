@@ -1,4 +1,5 @@
 import { CONFIG } from './config.js';
+import { ZINNEN } from './stem.js';
 import { VIEWS, ORDER, newView, toBase, autoPlace, makeEditor, measures, renderResults, buildPackage, landmarker, scaleNote, chestFrac, chestAboveHip, cropView } from './core.js';
 
 const $ = id => document.getElementById(id);
@@ -39,37 +40,56 @@ function beep(freq = 880, dur = .12, vol = .25) {
   const t = actx.currentTime; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + dur);
   o.start(t); o.stop(t + dur + .02);
 }
-// Stem kiezen: de stemmen komen van het toestel zelf (iPhone, Android, Windows hebben elk andere).
-// Alleen Nederlandse stemmen; de keuze wordt op dit toestel onthouden.
-function nlVoices() { return ('speechSynthesis' in window ? speechSynthesis.getVoices() : []).filter(v => /^nl/i.test(v.lang)); }
-function voice() {
-  const vs = nlVoices(); if (!vs.length) return null;
-  const saved = localStorage.getItem('stem');
-  return vs.find(v => v.voiceURI === saved) ||
-    vs.find(v => /nl-NL/i.test(v.lang) && /premium|enhanced|verbeterd|natural|neural|online|google/i.test(v.name)) ||
-    vs.find(v => /nl-NL/i.test(v.lang)) || vs[0];
+// Stem: vooraf opgenomen geluidsbestanden (audio/NN.mp3, zie js/stem.js). Ontbreekt een opname,
+// dan leest het toestel de zin voor met de beste Nederlandse stem die het heeft. Klanten kiezen zelf niets.
+const CLIPS = new Map(); // tekst -> AudioBuffer
+let clipsLoaded = false;
+function loadClips() {
+  if (clipsLoaded) return; clipsLoaded = true;
+  audio(); if (!actx) return;
+  for (const [n, t] of Object.entries(ZINNEN)) {
+    fetch(`audio/${n}.mp3`).then(r => r.ok ? r.arrayBuffer() : Promise.reject())
+      .then(b => new Promise((ok, no) => actx.decodeAudioData(b, ok, no)))
+      .then(buf => CLIPS.set(t, buf)).catch(() => {});
+  }
 }
-function fillVoices() {
-  const vs = nlVoices(), sel = $('voice'); if (!sel) return;
-  $('voicebox').hidden = vs.length < 2;
-  const cur = voice();
-  sel.innerHTML = vs.map(v => `<option value="${v.voiceURI.replace(/"/g, '&quot;')}"${cur && v.voiceURI === cur.voiceURI ? ' selected' : ''}>${v.name.replace(/</g, '&lt;')} (${/BE/i.test(v.lang) ? 'Vlaams' : 'Nederlands'})</option>`).join('');
+function deviceVoice() {
+  const vs = ('speechSynthesis' in window ? speechSynthesis.getVoices() : []).filter(v => /^nl/i.test(v.lang));
+  return vs.find(v => /nl-NL/i.test(v.lang) && /premium|enhanced|verbeterd|natural|neural|online|google/i.test(v.name)) || vs.find(v => /nl-NL/i.test(v.lang)) || vs[0] || null;
 }
-if ('speechSynthesis' in window) { fillVoices(); speechSynthesis.addEventListener?.('voiceschanged', fillVoices); }
-$('voice')?.addEventListener('change', e => { localStorage.setItem('stem', e.target.value); say('Zo klink ik. Ga recht voor de camera staan.', true); });
-$('voicetest')?.addEventListener('click', () => { audio(); say('Zo klink ik. Ga recht voor de camera staan en kijk in de camera.', true); });
+let clipSrc = null, clipBusy = false;
+function playClips(bufs) {
+  return new Promise(r => {
+    let i = 0; clipBusy = true;
+    const next = () => {
+      if (i >= bufs.length) { clipBusy = false; clipSrc = null; say.end = Date.now(); return r(); }
+      const src = actx.createBufferSource(); src.buffer = bufs[i++]; src.connect(actx.destination);
+      src.onended = next; clipSrc = src; src.start();
+    };
+    next();
+  });
+}
+function stopSpeech() {
+  if (clipSrc) { try { clipSrc.onended = null; clipSrc.stop(); } catch {} clipSrc = null; clipBusy = false; }
+  if ('speechSynthesis' in window) speechSynthesis.cancel();
+}
 
 // Rustig praten: langzaam, nooit een lopende zin afbreken (behalve met force),
 // minstens 3 s stilte tussen aanwijzingen en dezelfde aanwijzing pas na 9 s herhalen.
 function say(t, force) {
-  if (!sound || !('speechSynthesis' in window)) return Promise.resolve();
-  const now = Date.now();
+  if (!sound) return Promise.resolve();
+  const parts = Array.isArray(t) ? t : [t]; t = parts.join(' ');
+  const now = Date.now(), busy = clipBusy || ('speechSynthesis' in window && speechSynthesis.speaking);
   if (!force) {
-    if (speechSynthesis.speaking || now - (say.end || 0) < 3000) return Promise.resolve();
+    if (busy || now - (say.end || 0) < 3000) return Promise.resolve();
     if (say.last === t && now - say.at < 9000) return Promise.resolve();
   }
   say.last = t; say.at = now;
-  speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = 'nl-NL'; u.rate = .85; const vc = voice(); if (vc) { try { u.voice = vc; u.lang = vc.lang; } catch {} }
+  stopSpeech();
+  const bufs = parts.map(p => CLIPS.get(p));
+  if (actx && bufs.every(Boolean)) return playClips(bufs);
+  if (!('speechSynthesis' in window)) return Promise.resolve();
+  const u = new SpeechSynthesisUtterance(t); u.lang = 'nl-NL'; u.rate = .85; const vc = deviceVoice(); if (vc) { try { u.voice = vc; u.lang = vc.lang; } catch {} }
   return new Promise(r => {
     const done = () => { say.end = Date.now(); r(); };
     u.onend = done; u.onerror = done; setTimeout(done, 1500 + t.length * 120);
@@ -115,6 +135,7 @@ let phase = 'setup', counting = false, okSince = 0, armedAt = 0, levelSince = 0,
 const tilt = { pitch: null, roll: null, at: 0 };
 
 async function openCam() {
+  loadClips();
   const k = cur();
   show('s-cam'); steps();
   $('camtitle').textContent = `Foto ${S.idx + 1} van ${ORDER.length}: ${VIEWS[k].naam}` + (CONFIG.verplicht.includes(k) ? '' : ' (optioneel)');
@@ -338,7 +359,7 @@ addEventListener('devicemotion', e => {
 
 function stopCount() {
   $('count').hidden = true; $('count').classList.remove('txt'); counting = false; okSince = 0;
-  if (phase === 'armed') say('Je bewoog. ' + (evaluate.prob || 'Ga weer goed staan.'), true);
+  if (phase === 'armed') say(['Je bewoog.', evaluate.prob || 'Ga weer goed staan.'], true);
 }
 async function countdown() {
   counting = true; const c = $('count');
@@ -360,7 +381,7 @@ async function countdown() {
 
 $('timer').addEventListener('click', () => {
   if (phase === 'armed') { counting = false; $('count').hidden = true; toSetup('Zelfontspanner gestopt. Tik opnieuw op Start als je klaar bent.'); if (hasSensor === false) $('timer').disabled = false; return; }
-  audio();
+  audio(); loadClips();
   $('timer').textContent = 'Stop zelfontspanner';
   phase = 'armed'; okSince = 0; armedAt = Date.now(); $('biglevel').hidden = true;
   $('setuptxt').textContent = 'Zelfontspanner staat aan. Loop naar je plek.';

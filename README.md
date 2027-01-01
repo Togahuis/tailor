@@ -2,6 +2,7 @@
 
 Web-app waarmee klanten met hun telefoon hun maten laten bepalen: schouderbreedte, armlengte, mouwlengte en borstomvang.
 
+- **Stem:** vooraf opgenomen zinnen in `audio/` (zie STEM.md).
 - **Klant:** `index.html`. Foto's van voorkant, rugzijde, zijkant en (optioneel) schuin van voren, met live houdingshulp, waterpas, zelfontspanner en gesproken aanwijzingen. Eerst zet de klant de telefoon recht (grote waterpas); daarna bewaakt de app de stand en geeft signalen op afstand: rood/groen scherm, piepjes en (Android) knipperende zaklamp. De app plaatst meetpunten automatisch, maakt het gezicht onherkenbaar, verwijdert locatiegegevens en laat de klant een maatblad (`.jpg`) en een gegevensbestand (`.txt`) versturen via WhatsApp of e-mail.
 - **Controle (voor ons):** `controle.html`. Open het `.txt`-bestand van een klant, verschuif punten waar nodig en sla de gecorrigeerde maten op.
 - **Privacyverklaring:** `privacy.html` (concept, laten nakijken).
