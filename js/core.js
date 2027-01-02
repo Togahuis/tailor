@@ -419,10 +419,13 @@ export function chestFrac(v) {
 }
 
 // ---------- Editor: foto met versleepbare punten ----------
-export function makeEditor(root, onChange) {
+export function makeEditor(root, onChange, opts = {}) {
+  // pc: uitleg voor muis en toetsenbord (controlepagina); anders alleen voor de telefoon (klant)
+  const pc = !!opts.pc, tik = pc ? 'Klik' : 'Tik';
   root.classList.add('editor');
   root.innerHTML = '<div class="zoombar"><button type="button" data-z="out" aria-label="Uitzoomen">−</button><span class="zl">100%</span><button type="button" data-z="in" aria-label="Inzoomen">+</button><button type="button" data-z="fit">Passend</button><button type="button" data-z="full">Volledig scherm</button></div>' +
-    '<div class="view"><div class="wrap" tabindex="0"><img alt="Foto met meetpunten"><svg aria-label="Meetpunten"></svg><div class="loupe" hidden></div></div></div><p class="hint2" aria-live="polite"></p><div class="chips"></div><p class="hint">Sleep een punt (een vergrootglas helpt je precies te mikken). Of kies een punt met de knoppen hierboven en tik op de foto om het daar te zetten. Tikken naast de punten zet niets neer. Inzoomen: met + en −, met twee vingers, of Ctrl + scrollwiel. Ingezoomd verschuif je de foto door naast een punt te slepen. Op een computer: klik op de foto en verschuif het gekozen punt met de pijltjestoetsen (Shift = grotere stap).</p>';
+    '<div class="view"><div class="wrap" tabindex="0"><img alt="Foto met meetpunten"><svg aria-label="Meetpunten"></svg><div class="loupe" hidden></div></div></div><p class="hint2" aria-live="polite"></p><div class="chips"></div><p class="hint">' + (pc ? 'Sleep een punt (een vergrootglas helpt je precies te mikken). Of kies een punt met de knoppen hierboven en klik op de foto om het daar te zetten. Klikken naast de punten zet niets neer. Inzoomen: met + en − of Ctrl + scrollwiel; ingezoomd verschuif je de foto door naast een punt te slepen. Verschuif het gekozen punt fijn met de pijltjestoetsen (Shift = grotere stap); Esc = niets kiezen.' : 'Sleep een punt met je vinger; een vergrootglas helpt je precies te mikken. Of tik op een knop hierboven en daarna op de foto om het punt daar te zetten. Inzoomen met twee vingers of met + en −.') + '</p>';
+  if (!root.requestFullscreen) root.querySelector('[data-z=full]').hidden = true;
   const hint2 = root.querySelector('.hint2'), loupe = root.querySelector('.loupe'), view = root.querySelector('.view'), zl = root.querySelector('.zl');
   const wrap = root.querySelector('.wrap'), img = root.querySelector('img'), svg = root.querySelector('svg'), chips = root.querySelector('.chips');
   let v = null, sel = null, armed = false, drag = null, known = null, url = null;
@@ -460,7 +463,7 @@ export function makeEditor(root, onChange) {
     if (!v) return;
     if (sel && !keys().includes(sel)) { sel = null; armed = false; }
     root.classList.toggle('armed', armed);
-    hint2.textContent = armed ? `Tik op de foto om "${DEFS[sel].n}" daar te zetten. Tik nogmaals op de knop om te annuleren.` : sel ? `"${DEFS[sel].n}" is gekozen: verschuif met de pijltjestoetsen, of tik naast de punten om niets te kiezen.` : '';
+    hint2.textContent = armed ? `${tik} op de foto om "${DEFS[sel].n}" daar te zetten. ${tik} nogmaals op de knop om te annuleren.` : sel ? (pc ? `"${DEFS[sel].n}" is gekozen: verschuif met de pijltjestoetsen, of klik naast de punten om niets te kiezen.` : `"${DEFS[sel].n}" is gekozen. Tik naast de punten om niets te kiezen.`) : '';
     const P = v.P, r = v.W / (wrap.clientWidth || v.W) * 9, sw = r * .38, fs = r * 1.6;
     const L = (a, b, c, label, dash) => {
       const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;

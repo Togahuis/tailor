@@ -4,7 +4,7 @@ import { VIEWS, ORDER, makeEditor, measures, renderResults, readPackage, buildPa
 const $ = id => document.getElementById(id);
 $('foot').textContent = CONFIG.bedrijf;
 let S = null, cur = 'front';
-const editor = makeEditor($('editor'), () => update());
+const editor = makeEditor($('editor'), () => update(), { pc: true });
 
 $('open').addEventListener('change', async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
