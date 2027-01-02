@@ -425,7 +425,6 @@ export function makeEditor(root, onChange, opts = {}) {
   root.classList.add('editor');
   root.innerHTML = '<div class="zoombar"><button type="button" data-z="out" aria-label="Uitzoomen">−</button><span class="zl">100%</span><button type="button" data-z="in" aria-label="Inzoomen">+</button><button type="button" data-z="fit">Passend</button><button type="button" data-z="full">Volledig scherm</button></div>' +
     '<div class="view"><div class="wrap" tabindex="0"><img alt="Foto met meetpunten"><svg aria-label="Meetpunten"></svg><div class="loupe" hidden></div></div></div><p class="hint2" aria-live="polite"></p><div class="chips"></div><p class="hint">' + (pc ? 'Sleep een punt (een vergrootglas helpt je precies te mikken). Of kies een punt met de knoppen hierboven en klik op de foto om het daar te zetten. Klikken naast de punten zet niets neer. Inzoomen: met + en − of Ctrl + scrollwiel; ingezoomd verschuif je de foto door naast een punt te slepen. Verschuif het gekozen punt fijn met de pijltjestoetsen (Shift = grotere stap); Esc = niets kiezen.' : 'Sleep een punt met je vinger; een vergrootglas helpt je precies te mikken. Of tik op een knop hierboven en daarna op de foto om het punt daar te zetten. Inzoomen met twee vingers of met + en −.') + '</p>';
-  if (!root.requestFullscreen) root.querySelector('[data-z=full]').hidden = true;
   const hint2 = root.querySelector('.hint2'), loupe = root.querySelector('.loupe'), view = root.querySelector('.view'), zl = root.querySelector('.zl');
   const wrap = root.querySelector('.wrap'), img = root.querySelector('img'), svg = root.querySelector('svg'), chips = root.querySelector('.chips');
   let v = null, sel = null, armed = false, drag = null, known = null, url = null;
@@ -515,7 +514,9 @@ export function makeEditor(root, onChange, opts = {}) {
   // De breedte van de foto wordt hier uitgerekend en vast ingesteld, zodat het vak met de punten altijd
   // precies even groot is als de foto (ook bij liggende foto's en volledig scherm).
   function fitW() {
-    const mh = parseFloat(getComputedStyle(view).maxHeight), vw = view.clientWidth || 300;
+    let mh = parseFloat(getComputedStyle(view).maxHeight); const vw = view.clientWidth || 300;
+    // volledig scherm: de foto krijgt de hoogte die overblijft naast de knoppen erboven en eronder
+    if (root.classList.contains('full')) mh = Math.min(mh, innerHeight - root.querySelector('.zoombar').offsetHeight - hint2.offsetHeight - chips.offsetHeight - 50);
     return Math.max(50, Math.min(vw, isFinite(mh) ? (mh - 4) * v.W / v.H : vw));
   }
   function applySize() {
@@ -543,15 +544,21 @@ export function makeEditor(root, onChange, opts = {}) {
     const b = e.target.closest('button'); if (!b) return;
     const a = b.dataset.z;
     if (a === 'in') setZoom(z * 1.5); else if (a === 'out') setZoom(z / 1.5); else if (a === 'fit') setZoom(1);
-    else if (a === 'full') {
-      if (document.fullscreenElement) document.exitFullscreen();
-      else if (root.requestFullscreen) { setZoom(1); root.requestFullscreen().catch(() => {}); }
-    }
+    else if (a === 'full') setFull(!root.classList.contains('full'));
   });
-  document.addEventListener('fullscreenchange', () => {
-    root.querySelector('[data-z=full]').textContent = document.fullscreenElement === root ? 'Sluiten' : 'Volledig scherm';
+  // Volledig scherm: altijd via een vlak over de hele pagina (werkt op elk toestel, ook iPhone);
+  // waar het kan daarnaast het echte volledig-scherm van de browser (verbergt ook de adresbalk).
+  function setFull(on) {
+    root.classList.toggle('full', on); document.body.classList.toggle('editor-full', on);
+    root.querySelector('[data-z=full]').textContent = on ? 'Sluiten' : 'Volledig scherm';
+    const fs = document.fullscreenElement || document.webkitFullscreenElement;
+    if (on && !fs) { const rq = root.requestFullscreen || root.webkitRequestFullscreen; if (rq) { try { const p = rq.call(root); if (p && p.catch) p.catch(() => {}); } catch {} } }
+    if (!on && fs) { const ex = document.exitFullscreen || document.webkitExitFullscreen; try { const p = ex.call(document); if (p && p.catch) p.catch(() => {}); } catch {} }
     requestAnimationFrame(() => setZoom(1));
-  });
+  }
+  const fsChange = () => { if (!(document.fullscreenElement || document.webkitFullscreenElement) && root.classList.contains('full')) setFull(false); else requestAnimationFrame(() => setZoom(1)); };
+  document.addEventListener('fullscreenchange', fsChange); document.addEventListener('webkitfullscreenchange', fsChange);
+  addEventListener('keydown', e => { if (e.key === 'Escape' && root.classList.contains('full')) setFull(false); });
   view.addEventListener('wheel', e => { if (!e.ctrlKey) return; e.preventDefault(); setZoom(z * Math.exp(-e.deltaY * .01), e.clientX, e.clientY); }, { passive: false });
 
   // ---- aanwijzen: punt slepen, tikken = gekozen punt daar zetten, naast een punt slepen = foto verschuiven, twee vingers = zoomen ----
